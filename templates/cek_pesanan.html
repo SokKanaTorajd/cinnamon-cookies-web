@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Cek Status Pesanan — {{ settings.BRAND_NAME }}{% endblock %}
+
+{% block body %}
+<header class="bg-cream/95 border-b border-espresso/10 sticky top-0 z-20 backdrop-blur-md">
+  <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+    <a href="/" class="flex items-center gap-2.5">
+      <span class="w-9 h-9 rounded-full bg-cinnamon text-cream flex items-center justify-center font-display font-bold">C</span>
+      <span class="font-display font-bold text-lg text-espresso">{{ settings.BRAND_NAME }}</span>
+    </a>
+    <a href="/" class="text-xs sm:text-sm font-semibold text-cinnamon hover:text-cinnamon-dark">&larr; Katalog</a>
+  </div>
+</header>
+
+<main class="flex-1 py-10 sm:py-16 px-4 sm:px-6 surface-linen">
+  <div class="max-w-2xl mx-auto space-y-6">
+
+    <!-- Search Card -->
+    <section class="bg-white rounded-3xl p-6 sm:p-8 border border-espresso/10 shadow-warm space-y-5">
+      <div class="text-center space-y-2">
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cinnamon">Lacak Pre-Order</p>
+        <h1 class="font-display font-bold text-3xl sm:text-4xl text-espresso">Cek Status Pesanan</h1>
+        <p class="text-sm text-espresso-muted max-w-md mx-auto">
+          Masukkan <strong>Kode Order</strong> (contoh: <code class="bg-beige px-1.5 py-0.5 rounded text-espresso">CIN-8K4M9P</code>) atau <strong>Nomor WhatsApp</strong> yang digunakan saat memesan.
+        </p>
+      </div>
+
+      <form action="/cek-pesanan" method="get" class="flex flex-col sm:flex-row gap-3" id="track-search-form">
+        <input
+          type="text"
+          name="q"
+          value="{{ query }}"
+          required
+          maxlength="60"
+          placeholder="Masukkan Kode Order atau No. WhatsApp (08...)"
+          class="flex-1 rounded-xl border border-espresso/20 bg-cream/60 px-4 py-3.5 text-sm sm:text-base focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+        >
+        <button
+          type="submit"
+          class="px-6 py-3.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-bold text-sm sm:text-base shadow-warm transition shrink-0"
+        >
+          Cari Pesanan
+        </button>
+      </form>
+    </section>
+
+    <!-- Search Results -->
+    {% if searched %}
+      {% if orders %}
+      <section class="space-y-3">
+        <p class="text-xs font-semibold uppercase tracking-wider text-espresso-muted px-1">
+          Ditemukan {{ orders | length }} pesanan untuk &ldquo;{{ query }}&rdquo;
+        </p>
+
+        {% for o in orders %}
+        {% set pay_meta = PAYMENT_STATUS_META.get(o.payment_status, PAYMENT_STATUS_META['MENUNGGU_BAYAR']) %}
+        {% set prod_meta = PRODUCTION_STATUS_META.get(o.production_status, PRODUCTION_STATUS_META['MENUNGGU_KONFIRMASI']) %}
+        <a
+          href="/order/{{ o.order_code }}"
+          class="block bg-white hover:bg-beige/40 rounded-2xl p-5 border border-espresso/10 shadow-warm transition"
+        >
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <p class="font-display font-bold text-xl text-espresso">{{ o.order_code }}</p>
+              <p class="text-xs text-espresso-muted mt-0.5">
+                {{ o.customer_name | mask_name }} &middot; {{ o.customer_phone | mask_phone }} &middot; Jadwal: {{ o.delivery_date | tanggal_id }}
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold border {{ pay_meta.badge }}">{{ pay_meta.label }}</span>
+              <span class="px-2.5 py-1 rounded-full text-xs font-bold border {{ prod_meta.badge }}">{{ prod_meta.label }}</span>
+            </div>
+          </div>
+
+          <div class="mt-3 pt-3 border-t border-espresso/10 flex items-center justify-between text-sm">
+            <span class="text-espresso-muted">Total: <strong class="text-espresso">{{ o.total_amount | rupiah }}</strong></span>
+            <span class="font-semibold text-cinnamon">Lihat Detail &amp; Progres &rarr;</span>
+          </div>
+        </a>
+        {% endfor %}
+      </section>
+      {% else %}
+      <section class="bg-white rounded-2xl p-8 border border-espresso/10 text-center space-y-3">
+        <p class="font-display font-bold text-xl text-espresso">Pesanan belum ditemukan</p>
+        <p class="text-sm text-espresso-muted">
+          Tidak ada pesanan yang cocok dengan <strong>{{ query }}</strong>. Pastikan kode order atau nomor WhatsApp sudah benar ya Kak.
+        </p>
+      </section>
+      {% endif %}
+    {% endif %}
+
+  </div>
+</main>
+{% endblock %}

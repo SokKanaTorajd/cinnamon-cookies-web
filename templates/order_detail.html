@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+
+{% block title %}{% if order %}Pesanan {{ order.order_code }} — {{ settings.BRAND_NAME }}{% else %}Pesanan Tidak Ditemukan — {{ settings.BRAND_NAME }}{% endif %}{% endblock %}
+
+{% block body %}
+<header class="bg-cream/95 border-b border-espresso/10 sticky top-0 z-20 backdrop-blur-md">
+  <div class="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+    <a href="/" class="flex items-center gap-2.5 group">
+      <span class="w-9 h-9 rounded-full bg-cinnamon text-cream flex items-center justify-center font-display font-bold">C</span>
+      <div class="leading-tight">
+        <span class="font-display font-bold text-base text-espresso block">{{ settings.BRAND_NAME }}</span>
+        <span class="text-[11px] text-espresso-muted block">{{ settings.BRAND_LOCATION }}</span>
+      </div>
+    </a>
+    <a href="/cek-pesanan" class="text-xs sm:text-sm font-semibold text-cinnamon hover:text-cinnamon-dark">
+      Cek Pesanan Lain
+    </a>
+  </div>
+</header>
+
+<main class="flex-1 py-8 sm:py-12 px-4 sm:px-6">
+  <div class="max-w-3xl mx-auto space-y-6">
+
+    {% if not order %}
+    <!-- Not Found State -->
+    <div class="bg-white rounded-3xl p-8 sm:p-10 border border-espresso/10 shadow-warm text-center space-y-4">
+      <div class="w-16 h-16 mx-auto rounded-full bg-red-50 text-red-700 flex items-center justify-center text-2xl font-bold">!</div>
+      <h1 class="font-display font-bold text-2xl sm:text-3xl text-espresso">Kode Pesanan Tidak Ditemukan</h1>
+      <p class="text-sm sm:text-base text-espresso-muted max-w-md mx-auto">
+        Maaf Kak, pesanan dengan kode <strong class="text-espresso">{{ not_found_code }}</strong> belum terdaftar. Mohon pastikan kode pesanan sudah sesuai atau cari menggunakan nomor WhatsApp.
+      </p>
+      <div class="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+        <a href="/cek-pesanan" class="px-6 py-3 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-semibold text-sm">
+          Cari di Cek Pesanan
+        </a>
+        <a href="/" class="px-6 py-3 rounded-xl bg-beige hover:bg-caramel/25 text-espresso font-semibold text-sm">
+          Kembali ke Beranda
+        </a>
+      </div>
+    </div>
+    {% else %}
+
+    <!-- Order Header Card -->
+    <section class="bg-white rounded-3xl p-6 sm:p-8 border border-espresso/10 shadow-warm space-y-5" x-data="{ copied: false }">
+      <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-espresso/10">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-cinnamon">Bukti &amp; Pantau Pesanan</p>
+          <div class="flex items-center gap-2.5 mt-1 flex-wrap">
+            <h1 class="font-display font-bold text-3xl text-espresso tracking-tight">{{ order.order_code }}</h1>
+            <button
+              type="button"
+              @click="navigator.clipboard.writeText('{{ tracking_url }}'); copied = true; setTimeout(() => copied = false, 2200)"
+              class="text-xs font-semibold px-2.5 py-1 rounded-full bg-beige hover:bg-caramel/25 text-espresso border border-espresso/10 transition"
+            >
+              <span x-show="!copied">Salin Link</span>
+              <span x-show="copied" x-cloak class="text-sage">Link Tersalin!</span>
+            </button>
+          </div>
+          <p class="text-xs text-espresso-muted mt-1">Dibuat pada {{ order.created_at | datetime_wib }}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border {{ pay_meta.badge }}">
+            <span class="w-2 h-2 rounded-full {{ pay_meta.dot }}"></span>
+            {{ pay_meta.label }}
+          </span>
+          <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold border {{ prod_meta.badge }}">
+            {{ prod_meta.label }}
+          </span>
+        </div>
+      </div>
+
+      {% if order.production_status == 'DIBATALKAN' %}
+      <!-- Prominent Cancelled Banner -->
+      <div class="rounded-2xl bg-red-50 border border-red-300 p-5 space-y-2.5" id="cancelled-order-banner">
+        <div class="flex items-center gap-2 text-red-900 font-bold text-base">
+          <span class="w-6 h-6 rounded-full bg-red-600 text-white text-xs flex items-center justify-center shrink-0">&times;</span>
+          <span>Pesanan Ini Telah Dibatalkan</span>
+        </div>
+        <p class="text-sm text-red-900">
+          <strong>Alasan Pembatalan:</strong> {{ order.cancel_reason or 'Dibatalkan sesuai konfirmasi Admin' }}
+        </p>
+        {% if order.cancelled_at %}
+        <p class="text-xs text-red-800/80">Waktu pembatalan: {{ order.cancelled_at | datetime_wib }}</p>
+        {% endif %}
+
+        {% if order.payment_status == 'REFUNDED' %}
+        <div class="mt-2 pt-2.5 border-t border-red-200 text-sm text-red-950 font-medium">
+          Status Dana: <span class="font-bold">Refund sebesar {{ order.refunded_amount | rupiah }}</span> telah dicatat untuk dikembalikan ke rekening pemesan.
+        </div>
+        {% elif order.payment_status == 'DP_HANGUS' %}
+        <div class="mt-2 pt-2.5 border-t border-red-200 text-sm text-red-950 font-medium">
+          Status Dana: <span class="font-bold">DP Hangus (Non-Refundable)</span> sesuai ketentuan pembatalan saat proses produksi.
+        </div>
+        {% else %}
+        <div class="mt-2 pt-2.5 border-t border-red-200 text-xs text-red-900">
+          Tidak ada pembayaran yang tercatat pada pesanan ini.
+        </div>
+        {% endif %}
+      </div>
+      {% else %}
+      <!-- Visual 6-Step Progress Stepper -->
+      <div class="py-2">
+        <h2 class="text-xs font-semibold uppercase tracking-[0.14em] text-espresso-muted mb-4">Progres Pesanan Anda</h2>
+        <ol class="space-y-3 sm:space-y-0 sm:grid sm:grid-cols-6 sm:gap-2">
+          {% for step in tracking_steps %}
+          {% set idx = loop.index0 %}
+          {% set is_done = idx < current_step_index %}
+          {% set is_current = idx == current_step_index %}
+          <li class="flex sm:flex-col items-start sm:items-center gap-3 sm:gap-2 sm:text-center relative">
+            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border-2 transition
+              {% if is_done %}
+                bg-sage border-sage text-white
+              {% elif is_current %}
+                bg-cinnamon border-cinnamon text-cream ring-4 ring-caramel/30
+              {% else %}
+                bg-beige border-espresso/15 text-espresso-muted
+              {% endif %}
+            ">
+              {% if is_done %}&#10003;{% else %}{{ loop.index }}{% endif %}
+            </div>
+            <div class="sm:px-1">
+              <p class="text-xs font-bold leading-snug {% if is_current %}text-cinnamon{% elif is_done %}text-espresso{% else %}text-espresso-muted{% endif %}">
+                {{ step.title }}
+              </p>
+              <p class="text-[11px] text-espresso-muted sm:hidden mt-0.5">{{ step.desc }}</p>
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+        <p class="hidden sm:block text-xs text-espresso-muted bg-beige/70 rounded-xl px-4 py-2.5 mt-4 text-center">
+          {{ tracking_steps[current_step_index].desc }}
+        </p>
+      </div>
+      {% endif %}
+
+      <!-- Primary WhatsApp CTA & Transfer Instructions (when unpaid or awaiting confirmation) -->
+      {% if order.production_status != 'DIBATALKAN' and order.payment_status != 'LUNAS' %}
+      <div class="rounded-2xl bg-beige border border-caramel/40 p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-cinnamon">
+              {% if order.payment_status == 'MENUNGGU_BAYAR' %}
+                Langkah Selanjutnya: Transfer &amp; Konfirmasi WA
+              {% else %}
+                Pelunasan Sisa Tagihan (H-1)
+              {% endif %}
+            </p>
+            <p class="text-lg font-bold text-espresso mt-0.5">
+              {% if order.payment_status == 'MENUNGGU_BAYAR' %}
+                Nominal Transfer Sekarang: <span class="text-cinnamon">{{ expected_transfer | rupiah }}</span>
+                <span class="text-xs font-semibold text-espresso-muted">({% if order.payment_option == 'DP_50' %}DP 50%{% else %}Lunas 100%{% endif %})</span>
+              {% else %}
+                Sisa Tagihan Pelunasan: <span class="text-cinnamon">{{ order.remaining_amount | rupiah }}</span>
+              {% endif %}
+            </p>
+          </div>
+        </div>
+
+        <!-- Bank / QRIS Instructions -->
+        <div class="bg-cream rounded-xl p-4 border border-espresso/10 space-y-1.5">
+          <p class="text-xs font-bold uppercase tracking-wider text-espresso-muted">Rekening Transfer / QRIS Resmi</p>
+          {% for line in bank_lines %}
+          <p class="text-sm font-semibold text-espresso">{{ line }}</p>
+          {% endfor %}
+        </div>
+
+        <!-- Primary WA Button -->
+        <a
+          id="wa-confirm-cta"
+          href="{{ wa_checkout_url }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="w-full inline-flex items-center justify-center gap-2.5 bg-sage hover:bg-emerald-700 text-white font-bold py-3.5 px-5 rounded-xl text-sm sm:text-base shadow-warm transition"
+        >
+          <svg class="w-5 h-5 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.46 0 .1 5.36.1 11.96c0 2.1.55 4.16 1.6 5.97L0 24l6.24-1.64a11.93 11.93 0 005.82 1.49h.01c6.6 0 11.96-5.36 11.96-11.96 0-3.2-1.25-6.2-3.51-8.41zm-8.46 18.35h-.01a9.9 9.9 0 01-5.05-1.38l-.36-.21-3.7.97.99-3.61-.24-.37a9.92 9.92 0 01-1.52-5.27c0-5.47 4.45-9.92 9.93-9.92 2.65 0 5.14 1.03 7.01 2.91a9.86 9.86 0 012.9 7.02c0 5.47-4.45 9.92-9.95 9.86zm5.44-7.43c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
+          </svg>
+          <span>Kirim Order &amp; Bukti Transfer via WhatsApp</span>
+        </a>
+
+        <p class="text-xs text-espresso-muted text-center leading-relaxed">
+          <em>&ldquo;Silakan lampirkan foto bukti transfer langsung di chat WhatsApp ya Kak agar pesanan segera masuk antrean panggang.&rdquo;</em>
+        </p>
+      </div>
+      {% endif %}
+
+      <!-- Order Summary & Masked Customer Details -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="bg-cream/80 rounded-2xl p-4 border border-espresso/10 space-y-2 text-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-cinnamon">Info Pemesan (Privasi Terjaga)</p>
+          <p><span class="text-espresso-muted">Nama:</span> <strong class="text-espresso">{{ masked_name }}</strong></p>
+          <p><span class="text-espresso-muted">WhatsApp:</span> <strong class="text-espresso">{{ masked_phone }}</strong></p>
+          <p><span class="text-espresso-muted">Jadwal Ambil/Kirim:</span> <strong class="text-espresso">{{ order.delivery_date | tanggal_id(true) }}</strong></p>
+          <p><span class="text-espresso-muted">Metode:</span> <strong class="text-espresso">{{ order.delivery_method }}</strong></p>
+          <p class="text-[11px] text-espresso-muted pt-1">Demi privasi Anda, alamat lengkap tidak ditampilkan pada halaman pelacakan publik.</p>
+        </div>
+
+        <div class="bg-cream/80 rounded-2xl p-4 border border-espresso/10 space-y-2 text-sm">
+          <p class="text-xs font-bold uppercase tracking-wider text-cinnamon">Rincian Pembayaran</p>
+          <div class="flex justify-between">
+            <span class="text-espresso-muted">Total Pesanan</span>
+            <strong class="text-espresso">{{ order.total_amount | rupiah }}</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-espresso-muted">Opsi Dipilih</span>
+            <span class="font-semibold text-espresso">{% if order.payment_option == 'DP_50' %}DP 50%{% else %}Bayar Lunas (100%){% endif %}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-espresso-muted">Sudah Dibayar</span>
+            <strong class="text-sage">{{ order.paid_amount | rupiah }}</strong>
+          </div>
+          {% if order.refunded_amount > 0 %}
+          <div class="flex justify-between">
+            <span class="text-espresso-muted">Dana Di-Refund</span>
+            <strong class="text-rose-700">{{ order.refunded_amount | rupiah }}</strong>
+          </div>
+          {% endif %}
+          <div class="flex justify-between pt-2 border-t border-espresso/10">
+            <span class="font-semibold text-espresso">Sisa Tagihan</span>
+            <strong class="text-cinnamon text-base">{{ order.remaining_amount | rupiah }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Items List -->
+      <div class="space-y-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-espresso-muted">Daftar Kue Dipesan</h2>
+        <div class="divide-y divide-espresso/10 rounded-2xl border border-espresso/10 bg-cream/60 overflow-hidden">
+          {% for item in order.items %}
+          <div class="px-4 py-3 flex items-center justify-between gap-3 text-sm">
+            <div>
+              <p class="font-semibold text-espresso">{{ item.product_name }}</p>
+              <p class="text-xs text-espresso-muted">{{ item.quantity }} &times; {{ item.unit_price | rupiah }}</p>
+            </div>
+            <span class="font-bold text-espresso shrink-0">{{ item.subtotal | rupiah }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% if order.notes %}
+        <div class="rounded-xl bg-beige/70 px-4 py-3 text-xs text-espresso">
+          <strong>Catatan:</strong> {{ order.notes }}
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Subtle Change / Cancel Contact Admin Link (No Self-Service Cancel) -->
+      <div class="pt-4 border-t border-espresso/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+        <a
+          href="{{ wa_change_cancel_url }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-espresso-muted hover:text-cinnamon underline underline-offset-4 transition text-center sm:text-left"
+          id="contact-admin-cancel-link"
+        >
+          Ingin ubah atau batalkan pesanan? Hubungi Admin via WA
+        </a>
+        <a href="/" class="font-semibold text-cinnamon hover:text-cinnamon-dark">
+          &larr; Kembali ke Katalog
+        </a>
+      </div>
+    </section>
+
+    {% endif %}
+  </div>
+</main>
+{% endblock %}

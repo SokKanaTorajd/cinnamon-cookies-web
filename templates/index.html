@@ -1,0 +1,868 @@
+{% extends "base.html" %}
+
+{% block title %}{{ settings.BRAND_NAME }} — Kue Kering & Pastry Homemade Situbondo{% endblock %}
+
+{% block body %}
+<div x-data="storefrontApp()" x-init="init()" class="flex flex-col min-h-screen">
+
+  <!-- Active Pre-Order Announcement Strip -->
+  <div class="bg-espresso text-cream text-xs sm:text-sm py-2.5 px-4 text-center">
+    <div class="max-w-6xl mx-auto flex items-center justify-center gap-2 flex-wrap">
+      <span class="inline-block w-2 h-2 rounded-full bg-caramel shrink-0"></span>
+      <p class="font-medium tracking-wide">{{ settings.PO_BANNER_TEXT }}</p>
+      <a href="#katalog" class="underline underline-offset-4 text-caramel-light hover:text-white font-semibold ml-1">
+        Lihat Menu &rarr;
+      </a>
+    </div>
+  </div>
+
+  <!-- Sticky Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-cream/95 backdrop-blur-md border-b border-espresso/10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4">
+      <!-- Brand Identity -->
+      <a href="/" class="flex items-center gap-3 group" id="nav-brand">
+        <div class="w-10 h-10 rounded-full bg-cinnamon text-cream flex items-center justify-center font-display font-bold text-lg shadow-sm group-hover:bg-cinnamon-dark transition">
+          C
+        </div>
+        <div class="leading-tight">
+          <span class="font-display font-bold text-lg sm:text-xl text-espresso block tracking-tight">Cinnamon</span>
+          <span class="text-[11px] uppercase tracking-[0.16em] text-espresso-muted block">Cookies &amp; Pastry</span>
+        </div>
+      </a>
+
+      <!-- Desktop Nav Links -->
+      <nav aria-label="Navigasi utama" class="hidden md:flex items-center gap-7 text-sm font-medium text-espresso/80">
+        <a href="#beranda" class="hover:text-cinnamon transition">Beranda</a>
+        <a href="#katalog" class="hover:text-cinnamon transition">Katalog</a>
+        <a href="#cara-pesan" class="hover:text-cinnamon transition">Cara Pesan</a>
+        <a href="/cek-pesanan" class="hover:text-cinnamon transition">Cek Pesanan</a>
+      </nav>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <a href="/cek-pesanan" class="md:hidden text-xs font-semibold text-cinnamon px-3 py-2 rounded-full bg-beige hover:bg-caramel/20 transition">
+          Cek Order
+        </a>
+        <button
+          id="open-cart-btn"
+          type="button"
+          @click="openCart()"
+          class="relative inline-flex items-center gap-2 bg-cinnamon hover:bg-cinnamon-dark text-cream px-4 py-2.5 rounded-full text-sm font-semibold shadow-warm transition active:scale-[0.98]"
+          aria-label="Buka Keranjang Belanja"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+          </svg>
+          <span class="hidden sm:inline">Keranjang</span>
+          <span
+            x-show="totalItems > 0"
+            x-text="totalItems"
+            x-cloak
+            class="min-w-[20px] h-5 px-1.5 rounded-full bg-caramel text-espresso text-xs font-bold inline-flex items-center justify-center"
+          ></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1">
+
+    <!-- Hero Section -->
+    <section id="beranda" class="surface-linen pt-8 pb-12 sm:pt-14 sm:pb-20 border-b border-espresso/10">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <!-- Editorial Copy -->
+        <div class="lg:col-span-6 space-y-6">
+          <p class="text-xs sm:text-sm font-semibold uppercase tracking-[0.18em] text-cinnamon">
+            Homemade Bakery &middot; Situbondo, Jawa Timur
+          </p>
+          <h1 class="font-display font-bold text-4xl sm:text-5xl lg:text-[3.4rem] leading-[1.12] tracking-tight text-espresso">
+            Hangat dari Oven,<br>
+            <span class="italic font-medium text-cinnamon">Homemade, special for you.</span>
+          </h1>
+          <p class="text-base sm:text-lg text-espresso-muted leading-relaxed max-w-xl">
+            Kue kering premium, brownies panggang, cake lembut, dan hampers cantik yang dibuat khusus sesuai pesanan di Situbondo. Menggunakan butter pilihan dan bahan berkualitas tanpa pengawet.
+          </p>
+
+          <div class="flex flex-col sm:flex-row gap-3 pt-1">
+            <a
+              href="#katalog"
+              id="hero-cta-order"
+              class="inline-flex items-center justify-center gap-2 bg-cinnamon hover:bg-cinnamon-dark text-cream px-6 py-3.5 rounded-xl font-semibold text-base shadow-warm transition"
+            >
+              <span>Pesan / Pre-Order Sekarang</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3"/>
+              </svg>
+            </a>
+            <a
+              href="/cek-pesanan"
+              id="hero-cta-track"
+              class="inline-flex items-center justify-center gap-2 bg-beige hover:bg-caramel/25 text-espresso border border-espresso/15 px-6 py-3.5 rounded-xl font-semibold text-base transition"
+            >
+              Cek Status Pesanan
+            </a>
+          </div>
+
+          <!-- Trust Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-espresso/10">
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-espresso">
+              <span class="w-7 h-7 rounded-full bg-sage-light text-sage flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+              </span>
+              <span>Halal Certified</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-espresso">
+              <span class="w-7 h-7 rounded-full bg-sage-light text-sage flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+              </span>
+              <span>Terdaftar PIRT</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-espresso">
+              <span class="w-7 h-7 rounded-full bg-beige text-cinnamon flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              </span>
+              <span>Freshly Baked</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs sm:text-sm font-medium text-espresso">
+              <span class="w-7 h-7 rounded-full bg-beige text-cinnamon flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              </span>
+              <span>Kirim Situbondo &amp; Sekitarnya</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero Photography -->
+        <div class="lg:col-span-6">
+          <div class="relative rounded-3xl overflow-hidden shadow-warm-lg border border-espresso/10 bg-beige">
+            <img
+              src="/static/images/hero_bakery.jpg"
+              alt="Aneka kue kering Nastar, Kaasstengels, Brownies, dan Hampers buatan Cinnamon Cookies & Pastry Situbondo"
+              class="w-full aspect-[4/3] object-cover"
+              loading="eager"
+            >
+            <div class="absolute bottom-4 left-4 right-4 bg-cream/95 backdrop-blur-sm rounded-2xl p-4 border border-espresso/10 flex items-center justify-between gap-4">
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-cinnamon">Pre-Order Fleksibel</p>
+                <p class="text-sm font-semibold text-espresso">Bisa DP 50% dulu, pelunasan H-1 pengiriman</p>
+              </div>
+              <span class="text-xs font-bold bg-cinnamon text-cream px-3 py-1.5 rounded-full shrink-0">100% Homemade</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Product Catalog -->
+    <section id="katalog" class="py-14 sm:py-20">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cinnamon mb-2">Menu Pilihan Dapur Kami</p>
+            <h2 class="font-display font-bold text-3xl sm:text-4xl text-espresso tracking-tight">Katalog Kue &amp; Pastry</h2>
+            <p class="text-espresso-muted mt-2 max-w-xl text-sm sm:text-base">
+              Semua kue dipanggang segar sesuai jadwal Pre-Order agar rasa, aroma butter, dan kerenyahannya selalu terjaga saat sampai di meja Anda.
+            </p>
+          </div>
+
+          <!-- Category Filter Tabs -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Filter kategori produk">
+            <button
+              type="button"
+              @click="activeCategory = 'Semua'"
+              :class="activeCategory === 'Semua' ? 'bg-cinnamon text-cream shadow-sm' : 'bg-beige text-espresso hover:bg-caramel/25'"
+              class="px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition"
+            >
+              Semua
+            </button>
+            {% for cat in categories %}
+            <button
+              type="button"
+              @click="activeCategory = '{{ cat }}'"
+              :class="activeCategory === '{{ cat }}' ? 'bg-cinnamon text-cream shadow-sm' : 'bg-beige text-espresso hover:bg-caramel/25'"
+              class="px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition"
+            >
+              {{ cat }}
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Product Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
+          <template x-for="product in filteredProducts" :key="product.id">
+            <article class="bg-white/90 rounded-2xl overflow-hidden border border-espresso/10 shadow-warm flex flex-col hover:-translate-y-0.5 transition duration-200">
+              <div class="relative aspect-[4/3] bg-beige overflow-hidden">
+                <img
+                  :src="product.image_url"
+                  :alt="product.name"
+                  class="w-full h-full object-cover hover:scale-105 transition duration-500"
+                  loading="lazy"
+                >
+                <span
+                  x-text="product.category"
+                  class="absolute top-3 left-3 bg-cream/95 text-espresso text-xs font-semibold px-3 py-1 rounded-full border border-espresso/10"
+                ></span>
+              </div>
+
+              <div class="p-5 flex-1 flex flex-col">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="font-display font-bold text-xl text-espresso leading-snug" x-text="product.name"></h3>
+                </div>
+                <p class="text-xs font-semibold text-cinnamon mt-1" x-text="product.weight_info"></p>
+                <p class="text-sm text-espresso-muted mt-2.5 leading-relaxed flex-1" x-text="product.description"></p>
+
+                <div class="mt-5 pt-4 border-t border-espresso/10 flex items-center justify-between gap-3">
+                  <div>
+                    <span class="text-[11px] uppercase tracking-wider text-espresso-muted block">Harga</span>
+                    <span class="font-bold text-lg text-espresso" x-text="formatRupiah(product.price)"></span>
+                  </div>
+
+                  <!-- Add / Quantity Stepper -->
+                  <template x-if="getQty(product.id) === 0">
+                    <button
+                      type="button"
+                      @click="addToCart(product)"
+                      class="inline-flex items-center gap-1.5 bg-cinnamon hover:bg-cinnamon-dark text-cream px-4 py-2.5 rounded-xl text-sm font-semibold transition active:scale-95"
+                    >
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                      <span>Tambah</span>
+                    </button>
+                  </template>
+
+                  <template x-if="getQty(product.id) > 0">
+                    <div class="inline-flex items-center bg-beige rounded-xl border border-cinnamon/25 p-1">
+                      <button
+                        type="button"
+                        @click="decrementItem(product.id)"
+                        class="w-8 h-8 rounded-lg flex items-center justify-center text-espresso hover:bg-white font-bold transition"
+                        aria-label="Kurangi jumlah"
+                      >&minus;</button>
+                      <span class="w-8 text-center font-bold text-sm text-espresso" x-text="getQty(product.id)"></span>
+                      <button
+                        type="button"
+                        @click="addToCart(product)"
+                        class="w-8 h-8 rounded-lg flex items-center justify-center bg-cinnamon text-cream hover:bg-cinnamon-dark font-bold transition"
+                        aria-label="Tambah jumlah"
+                      >+</button>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </article>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Step How to Order -->
+    <section id="cara-pesan" class="py-14 sm:py-20 bg-beige/80 border-y border-espresso/10">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="text-center max-w-2xl mx-auto mb-12">
+          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cinnamon mb-2">Mudah &amp; Transparan</p>
+          <h2 class="font-display font-bold text-3xl sm:text-4xl text-espresso">Cara Pre-Order di Cinnamon</h2>
+          <p class="text-espresso-muted mt-2 text-sm sm:text-base">
+            Tanpa perlu buat akun. Pesan dalam hitungan menit dan pantau proses pemanggangan langsung dari HP Anda.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bg-cream rounded-2xl p-6 border border-espresso/10 shadow-warm">
+            <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-cinnamon text-cream font-display font-bold text-lg mb-4">1</span>
+            <h3 class="font-display font-bold text-xl text-espresso mb-2">Pilih Kue &amp; Jadwal</h3>
+            <p class="text-sm text-espresso-muted leading-relaxed">
+              Masukkan kue favorit ke keranjang, pilih tanggal ambil atau kirim, lalu pilih pembayaran <strong>DP 50%</strong> atau <strong>Bayar Lunas</strong>.
+            </p>
+          </div>
+          <div class="bg-cream rounded-2xl p-6 border border-espresso/10 shadow-warm">
+            <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-cinnamon text-cream font-display font-bold text-lg mb-4">2</span>
+            <h3 class="font-display font-bold text-xl text-espresso mb-2">Konfirmasi via WhatsApp</h3>
+            <p class="text-sm text-espresso-muted leading-relaxed">
+              Setelah submit, Anda langsung mendapat Kode Order &amp; Link Tracking. Klik tombol WhatsApp untuk kirim ringkasan order beserta foto bukti transfer.
+            </p>
+          </div>
+          <div class="bg-cream rounded-2xl p-6 border border-espresso/10 shadow-warm">
+            <span class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-cinnamon text-cream font-display font-bold text-lg mb-4">3</span>
+            <h3 class="font-display font-bold text-xl text-espresso mb-2">Dipanggang &amp; Siap Dinikmati</h3>
+            <p class="text-sm text-espresso-muted leading-relaxed">
+              Begitu transfer terkonfirmasi, kue langsung masuk antrean baking. Pantau setiap tahap hingga siap diambil atau diantar kurir lokal Situbondo.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Brand Story & Testimonials -->
+    <section class="py-14 sm:py-20">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        <!-- About Story -->
+        <div class="lg:col-span-5 space-y-5">
+          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cinnamon">Cerita Dapur Kami</p>
+          <h2 class="font-display font-bold text-3xl sm:text-4xl text-espresso leading-tight">
+            Rasa Rumahan Istimewa dari Situbondo
+          </h2>
+          <p class="text-espresso-muted leading-relaxed text-sm sm:text-base">
+            Berawal dari kecintaan menghadirkan camilan hangat untuk keluarga, <strong>Cinnamon Cookies &amp; Pastry</strong> kini melayani pelanggan di Situbondo dan berbagai kota di Jawa Timur.
+          </p>
+          <p class="text-espresso-muted leading-relaxed text-sm sm:text-base">
+            Setiap loyang dibuat dalam batch terbatas (<em>freshly baked by order</em>) dengan standar kebersihan dapur rumahan yang telah <strong>tersertifikasi Halal &amp; PIRT</strong>, sehingga aman, lezat, dan selalu istimewa untuk hantaran maupun momen kebersamaan.
+          </p>
+          <div class="bg-beige rounded-2xl p-4 border border-espresso/10 text-sm">
+            <p class="font-semibold text-espresso">Lokasi Pengambilan &amp; Pengiriman</p>
+            <p class="text-espresso-muted mt-1">Situbondo, Jawa Timur &mdash; Melayani Ambil di Tempat, Kurir Lokal Situbondo, dan Ekspedisi Luar Kota (packing bubble wrap &amp; dus aman).</p>
+          </div>
+        </div>
+
+        <!-- Testimonials -->
+        <div class="lg:col-span-7 space-y-4">
+          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-cinnamon">Kata Pelanggan Setia</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <figure class="bg-white/90 rounded-2xl p-5 border border-espresso/10 shadow-warm">
+              <div class="text-caramel text-sm mb-2" aria-label="5 bintang">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+              <blockquote class="text-sm text-espresso leading-relaxed">
+                &ldquo;Nastar Wisjman-nya beneran lumer di mulut, selai nanasnya wangi banget dan nggak bikin eneg. Tahun ini repeat order 4 hampers untuk keluarga!&rdquo;
+              </blockquote>
+              <figcaption class="mt-4 pt-3 border-t border-espresso/10 text-xs font-semibold text-espresso-muted">
+                Ibu Ratna &middot; Panji, Situbondo
+              </figcaption>
+            </figure>
+
+            <figure class="bg-white/90 rounded-2xl p-5 border border-espresso/10 shadow-warm">
+              <div class="text-caramel text-sm mb-2" aria-label="5 bintang">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+              <blockquote class="text-sm text-espresso leading-relaxed">
+                &ldquo;Kaasstengels-nya ngeju pol dan renyah! Suka banget sama sistem DP 50% dan link tracking-nya, jadi tenang tahu kue lagi dipanggang.&rdquo;
+              </blockquote>
+              <figcaption class="mt-4 pt-3 border-t border-espresso/10 text-xs font-semibold text-espresso-muted">
+                Mbak Aulia &middot; Mimbaan, Situbondo
+              </figcaption>
+            </figure>
+
+            <figure class="bg-white/90 rounded-2xl p-5 border border-espresso/10 shadow-warm sm:col-span-2">
+              <div class="text-caramel text-sm mb-2" aria-label="5 bintang">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+              <blockquote class="text-sm text-espresso leading-relaxed">
+                &ldquo;Pesan Fudgy Brownies dan Choco Cherry Cake buat acara arisan kantor, semuanya langsung habis! Packing rapi dan pengiriman tepat waktu.&rdquo;
+              </blockquote>
+              <figcaption class="mt-4 pt-3 border-t border-espresso/10 text-xs font-semibold text-espresso-muted">
+                Pak Hendrawan &middot; Situbondo Kota
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-espresso text-cream/90 pt-12 pb-8 border-t border-espresso">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-cream/15">
+      <div>
+        <p class="font-display font-bold text-2xl text-cream">{{ settings.BRAND_NAME }}</p>
+        <p class="text-caramel-light italic font-display mt-1">&ldquo;{{ settings.BRAND_TAGLINE }}&rdquo;</p>
+        <p class="text-xs text-cream/70 mt-3 leading-relaxed">
+          {{ settings.BRAND_LOCATION }} &middot; Tersertifikasi PIRT &amp; Halal.<br>
+          100% Homemade, Bahan Premium, Freshly Baked by Order.
+        </p>
+      </div>
+
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-widest text-caramel-light mb-3">Tautan Cepat</p>
+        <ul class="space-y-2 text-sm">
+          <li><a href="#katalog" class="hover:text-caramel-light transition">Katalog Kue &amp; Pastry</a></li>
+          <li><a href="#cara-pesan" class="hover:text-caramel-light transition">Cara Pre-Order</a></li>
+          <li><a href="/cek-pesanan" class="hover:text-caramel-light transition">Cek Status Pesanan</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-widest text-caramel-light mb-3">Ikuti &amp; Hubungi Kami</p>
+        <div class="flex flex-wrap gap-2 text-xs font-semibold">
+          <a href="{{ settings.INSTAGRAM_URL }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-full bg-cream/10 hover:bg-cream/20 transition">
+            Instagram {{ settings.INSTAGRAM_HANDLE }}
+          </a>
+          <a href="{{ settings.TIKTOK_URL }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-full bg-cream/10 hover:bg-cream/20 transition">
+            TikTok
+          </a>
+          <a href="{{ settings.SHOPEE_URL }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-full bg-cream/10 hover:bg-cream/20 transition">
+            Shopee
+          </a>
+          <a href="{{ admin_wa_url }}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-full bg-sage hover:bg-sage/90 text-white transition">
+            WhatsApp Admin
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-cream/60">
+      <p>&copy; {{ settings.BRAND_NAME }} &middot; Situbondo, Jawa Timur.</p>
+      <a href="/admin" class="hover:text-cream/90 transition underline underline-offset-4">Dashboard Admin</a>
+    </div>
+  </footer>
+
+  <!-- Floating Mobile Cart Bar (visible when cart has items) -->
+  <div
+    x-show="totalItems > 0 && !cartOpen"
+    x-transition
+    x-cloak
+    class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-30"
+  >
+    <button
+      type="button"
+      @click="openCart()"
+      class="w-full bg-espresso hover:bg-cinnamon text-cream px-5 py-3.5 rounded-2xl shadow-warm-lg flex items-center justify-between gap-4 transition"
+    >
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-full bg-caramel text-espresso font-bold text-sm flex items-center justify-center" x-text="totalItems"></span>
+        <div class="text-left leading-tight">
+          <span class="text-xs text-cream/75 block">Keranjang Pre-Order</span>
+          <span class="font-bold text-sm" x-text="formatRupiah(cartTotal)"></span>
+        </div>
+      </div>
+      <span class="text-sm font-semibold text-caramel-light">Checkout &rarr;</span>
+    </button>
+  </div>
+
+  <!-- Slide-Over Cart & Pre-Order Checkout Drawer -->
+  <div
+    x-show="cartOpen"
+    x-cloak
+    class="fixed inset-0 z-50 flex justify-end"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Keranjang & Checkout Pre-Order"
+  >
+    <!-- Backdrop -->
+    <div
+      x-show="cartOpen"
+      x-transition.opacity
+      @click="cartOpen = false"
+      class="fixed inset-0 bg-espresso/50 backdrop-blur-xs"
+    ></div>
+
+    <!-- Drawer Panel -->
+    <div
+      x-show="cartOpen"
+      x-transition:enter="transform transition ease-out duration-300"
+      x-transition:enter-start="translate-x-full"
+      x-transition:enter-end="translate-x-0"
+      x-transition:leave="transform transition ease-in duration-200"
+      x-transition:leave-start="translate-x-0"
+      x-transition:leave-end="translate-x-full"
+      class="relative w-full max-w-lg bg-cream h-full shadow-2xl flex flex-col overflow-hidden"
+    >
+      <!-- Drawer Header -->
+      <div class="px-5 py-4 bg-beige border-b border-espresso/10 flex items-center justify-between">
+        <div>
+          <h2 class="font-display font-bold text-xl text-espresso">Keranjang Pre-Order</h2>
+          <p class="text-xs text-espresso-muted" x-text="totalItems > 0 ? totalItems + ' item dipilih' : 'Belum ada kue dipilih'"></p>
+        </div>
+        <button
+          type="button"
+          @click="cartOpen = false"
+          class="w-9 h-9 rounded-full bg-cream hover:bg-white border border-espresso/10 flex items-center justify-center text-espresso transition"
+          aria-label="Tutup keranjang"
+        >
+          &times;
+        </button>
+      </div>
+
+      <!-- Drawer Body -->
+      <div class="flex-1 overflow-y-auto p-5 space-y-6">
+        <!-- Empty State -->
+        <template x-if="cart.length === 0">
+          <div class="text-center py-12 space-y-3">
+            <div class="w-16 h-16 mx-auto rounded-full bg-beige flex items-center justify-center text-cinnamon">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/>
+              </svg>
+            </div>
+            <p class="font-display font-bold text-lg text-espresso">Keranjang masih kosong</p>
+            <p class="text-sm text-espresso-muted">Yuk pilih kue kering atau cake homemade favorit Anda di katalog!</p>
+            <button type="button" @click="cartOpen = false" class="inline-block mt-2 px-5 py-2.5 rounded-xl bg-cinnamon text-cream text-sm font-semibold">
+              Lihat Katalog
+            </button>
+          </div>
+        </template>
+
+        <!-- Cart Items List -->
+        <template x-if="cart.length > 0">
+          <div class="space-y-6">
+            <div class="space-y-3">
+              <template x-for="item in cart" :key="item.product_id">
+                <div class="bg-white rounded-xl p-3.5 border border-espresso/10 flex items-center gap-3">
+                  <img :src="item.image_url" :alt="item.name" class="w-14 h-14 rounded-lg object-cover shrink-0 bg-beige">
+                  <div class="flex-1 min-w-0">
+                    <p class="font-semibold text-sm text-espresso truncate" x-text="item.name"></p>
+                    <p class="text-xs text-espresso-muted" x-text="formatRupiah(item.price) + ' / ' + item.weight_info"></p>
+                    <p class="text-xs font-bold text-cinnamon mt-0.5" x-text="formatRupiah(item.price * item.quantity)"></p>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" @click="decrementItem(item.product_id)" class="w-7 h-7 rounded-lg bg-beige hover:bg-caramel/30 font-bold text-sm">&minus;</button>
+                    <span class="w-6 text-center text-sm font-bold" x-text="item.quantity"></span>
+                    <button type="button" @click="incrementItem(item.product_id)" class="w-7 h-7 rounded-lg bg-cinnamon text-cream hover:bg-cinnamon-dark font-bold text-sm">+</button>
+                  </div>
+                </div>
+              </template>
+
+              <div class="flex items-center justify-between pt-2 px-1 text-base font-bold text-espresso">
+                <span>Total Pesanan</span>
+                <span class="text-cinnamon text-lg" x-text="formatRupiah(cartTotal)"></span>
+              </div>
+            </div>
+
+            <!-- Checkout Form -->
+            <form @submit.prevent="submitOrder()" class="space-y-4 pt-4 border-t border-espresso/15" id="checkout-form" novalidate>
+              <h3 class="font-display font-bold text-lg text-espresso">Data Pemesan &amp; Pengiriman</h3>
+
+              <!-- Hidden Honeypot Field (Anti-Spam) -->
+              <div class="hp-field" aria-hidden="true">
+                <label for="website_url">Website</label>
+                <input type="text" id="website_url" name="website_url" x-model="form.website_url" tabindex="-1" autocomplete="off">
+              </div>
+
+              <div>
+                <label for="customer_name" class="block text-xs font-semibold text-espresso mb-1">Nama Pemesan <span class="text-red-600">*</span></label>
+                <input
+                  id="customer_name"
+                  type="text"
+                  x-model="form.customer_name"
+                  required
+                  maxlength="100"
+                  placeholder="Contoh: Ibu Rina Kartika"
+                  class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                >
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="customer_phone" class="block text-xs font-semibold text-espresso mb-1">Nomor WhatsApp <span class="text-red-600">*</span></label>
+                  <input
+                    id="customer_phone"
+                    type="tel"
+                    x-model="form.customer_phone"
+                    required
+                    maxlength="20"
+                    placeholder="0812xxxxxxxx"
+                    class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                  >
+                </div>
+                <div>
+                  <label for="delivery_date" class="block text-xs font-semibold text-espresso mb-1">Tanggal Ambil / Kirim <span class="text-red-600">*</span></label>
+                  <input
+                    id="delivery_date"
+                    type="date"
+                    x-model="form.delivery_date"
+                    min="{{ today_iso }}"
+                    required
+                    class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                  >
+                </div>
+              </div>
+
+              <div>
+                <label for="delivery_method" class="block text-xs font-semibold text-espresso mb-1">Metode Pengiriman <span class="text-red-600">*</span></label>
+                <select
+                  id="delivery_method"
+                  x-model="form.delivery_method"
+                  class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                >
+                  {% for method in delivery_methods %}
+                  <option value="{{ method }}">{{ method }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div>
+                <label for="delivery_address" class="block text-xs font-semibold text-espresso mb-1">
+                  <span x-text="form.delivery_method === 'Ambil di Tempat' ? 'Catatan Jam Pengambilan (Opsional)' : 'Alamat Lengkap Pengiriman'"></span>
+                  <span x-show="form.delivery_method !== 'Ambil di Tempat'" class="text-red-600">*</span>
+                </label>
+                <textarea
+                  id="delivery_address"
+                  rows="2"
+                  x-model="form.delivery_address"
+                  maxlength="500"
+                  :placeholder="form.delivery_method === 'Ambil di Tempat' ? 'Contoh: Rencana ambil pukul 15.00 WIB' : 'Jalan, nomor rumah, desa/kelurahan, kecamatan, patokan...'"
+                  class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                ></textarea>
+              </div>
+
+              <div>
+                <label for="notes" class="block text-xs font-semibold text-espresso mb-1">Catatan Tambahan (Opsional)</label>
+                <input
+                  id="notes"
+                  type="text"
+                  x-model="form.notes"
+                  maxlength="500"
+                  placeholder="Contoh: Kartu ucapan, pisah kantong, dsb."
+                  class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                >
+              </div>
+
+              <!-- Pilihan Pembayaran Radio Cards -->
+              <div class="pt-2">
+                <span class="block text-xs font-semibold text-espresso mb-2">Pilihan Pembayaran <span class="text-red-600">*</span></span>
+                <div class="grid grid-cols-1 gap-2.5">
+                  <!-- DP 50% Card -->
+                  <label
+                    :class="form.payment_option === 'DP_50' ? 'border-cinnamon bg-beige/90 ring-2 ring-cinnamon/20' : 'border-espresso/15 bg-white hover:bg-beige/40'"
+                    class="block rounded-xl border p-3.5 cursor-pointer transition"
+                  >
+                    <div class="flex items-start gap-3">
+                      <input type="radio" name="payment_option" value="DP_50" x-model="form.payment_option" class="mt-1 accent-cinnamon">
+                      <div class="flex-1 text-sm">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-bold text-espresso">DP 50%</span>
+                          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-900">Paling Favorit</span>
+                        </div>
+                        <div class="mt-1.5 space-y-0.5 text-xs">
+                          <p class="text-espresso">Nominal DP Sekarang: <strong class="text-cinnamon" x-text="formatRupiah(dpAmount)"></strong></p>
+                          <p class="text-espresso-muted">Sisa Pelunasan H-1: <strong x-text="formatRupiah(remainingAfterDp)"></strong></p>
+                        </div>
+                      </div>
+                    </div>
+                  </label>
+
+                  <!-- FULL 100% Card -->
+                  <label
+                    :class="form.payment_option === 'FULL' ? 'border-cinnamon bg-beige/90 ring-2 ring-cinnamon/20' : 'border-espresso/15 bg-white hover:bg-beige/40'"
+                    class="block rounded-xl border p-3.5 cursor-pointer transition"
+                  >
+                    <div class="flex items-start gap-3">
+                      <input type="radio" name="payment_option" value="FULL" x-model="form.payment_option" class="mt-1 accent-cinnamon">
+                      <div class="flex-1 text-sm">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="font-bold text-espresso">Bayar Lunas (100%)</span>
+                          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">Langsung Beres</span>
+                        </div>
+                        <p class="mt-1.5 text-xs text-espresso">
+                          Total Bayar Sekarang: <strong class="text-cinnamon" x-text="formatRupiah(cartTotal)"></strong>
+                        </p>
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Cancellation & Expiration Policy Notice -->
+              <div class="rounded-xl bg-amber-50 border border-amber-200/80 p-3 text-xs text-amber-950 leading-relaxed">
+                <strong>Catatan:</strong> Pesanan belum dibayar dalam 24 jam otomatis hangus. Pembatalan saat proses baking tidak dapat di-refund.
+              </div>
+
+              <!-- Error Banner -->
+              <div x-show="errorMessage" x-cloak class="rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-medium text-red-800" x-text="errorMessage"></div>
+
+              <!-- Submit Button -->
+              <button
+                id="submit-order-btn"
+                type="submit"
+                :disabled="submitting"
+                class="w-full py-3.5 px-5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark disabled:opacity-60 text-cream font-bold text-sm sm:text-base shadow-warm transition flex items-center justify-center gap-2"
+              >
+                <span x-show="!submitting">Buat Pesanan &amp; Lanjut Konfirmasi WA</span>
+                <span x-show="submitting" x-cloak>Memproses Pesanan...</span>
+              </button>
+            </form>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const CATALOG_PRODUCTS = {{ products_json | tojson }};
+  const DEFAULT_DELIVERY_DATE = {{ default_delivery_iso | tojson }};
+
+  function storefrontApp() {
+    return {
+      products: CATALOG_PRODUCTS,
+      activeCategory: 'Semua',
+      cart: [],
+      cartOpen: false,
+      submitting: false,
+      errorMessage: '',
+      form: {
+        customer_name: '',
+        customer_phone: '',
+        delivery_date: DEFAULT_DELIVERY_DATE,
+        delivery_method: 'Ambil di Tempat',
+        delivery_address: '',
+        notes: '',
+        payment_option: 'DP_50',
+        website_url: '',
+      },
+
+      init() {
+        try {
+          const saved = localStorage.getItem('cinnamon_cart_v1');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) {
+              const validMap = new Map(this.products.map(p => [p.id, p]));
+              this.cart = parsed
+                .filter(it => validMap.has(it.product_id) && it.quantity >= 1)
+                .map(it => {
+                  const p = validMap.get(it.product_id);
+                  return {
+                    product_id: p.id,
+                    name: p.name,
+                    price: p.price,
+                    weight_info: p.weight_info,
+                    image_url: p.image_url,
+                    quantity: Math.min(100, parseInt(it.quantity, 10) || 1),
+                  };
+                });
+            }
+          }
+        } catch (_) {}
+      },
+
+      saveCart() {
+        try {
+          localStorage.setItem('cinnamon_cart_v1', JSON.stringify(this.cart));
+        } catch (_) {}
+      },
+
+      get filteredProducts() {
+        if (this.activeCategory === 'Semua') return this.products;
+        return this.products.filter(p => p.category === this.activeCategory);
+      },
+
+      get totalItems() {
+        return this.cart.reduce((sum, item) => sum + item.quantity, 0);
+      },
+
+      get cartTotal() {
+        return this.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      },
+
+      get dpAmount() {
+        return Math.floor(this.cartTotal / 2);
+      },
+
+      get remainingAfterDp() {
+        return this.cartTotal - this.dpAmount;
+      },
+
+      getQty(productId) {
+        const found = this.cart.find(i => i.product_id === productId);
+        return found ? found.quantity : 0;
+      },
+
+      addToCart(product) {
+        const existing = this.cart.find(i => i.product_id === product.id);
+        if (existing) {
+          if (existing.quantity < 100) existing.quantity += 1;
+        } else {
+          this.cart.push({
+            product_id: product.id,
+            name: product.name,
+            price: product.price,
+            weight_info: product.weight_info,
+            image_url: product.image_url,
+            quantity: 1,
+          });
+        }
+        this.saveCart();
+      },
+
+      incrementItem(productId) {
+        const item = this.cart.find(i => i.product_id === productId);
+        if (item && item.quantity < 100) {
+          item.quantity += 1;
+          this.saveCart();
+        }
+      },
+
+      decrementItem(productId) {
+        const idx = this.cart.findIndex(i => i.product_id === productId);
+        if (idx === -1) return;
+        if (this.cart[idx].quantity > 1) {
+          this.cart[idx].quantity -= 1;
+        } else {
+          this.cart.splice(idx, 1);
+        }
+        this.saveCart();
+      },
+
+      openCart() {
+        this.errorMessage = '';
+        this.cartOpen = true;
+      },
+
+      formatRupiah(val) {
+        const num = Math.round(Number(val) || 0);
+        return 'Rp ' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+      },
+
+      async submitOrder() {
+        this.errorMessage = '';
+        if (this.cart.length === 0) {
+          this.errorMessage = 'Keranjang Anda masih kosong.';
+          return;
+        }
+        if (!this.form.customer_name.trim() || this.form.customer_name.trim().length < 2) {
+          this.errorMessage = 'Mohon isi nama pemesan minimal 2 karakter.';
+          return;
+        }
+        if (!this.form.customer_phone.trim()) {
+          this.errorMessage = 'Mohon isi nomor WhatsApp yang aktif.';
+          return;
+        }
+        if (this.form.delivery_method !== 'Ambil di Tempat' && this.form.delivery_address.trim().length < 8) {
+          this.errorMessage = 'Mohon isi alamat lengkap pengiriman (minimal 8 karakter).';
+          return;
+        }
+
+        this.submitting = true;
+        try {
+          // Strictly send ONLY product_id & quantity — server computes authoritative prices
+          const payload = {
+            customer_name: this.form.customer_name,
+            customer_phone: this.form.customer_phone,
+            delivery_date: this.form.delivery_date,
+            delivery_method: this.form.delivery_method,
+            delivery_address: this.form.delivery_address,
+            notes: this.form.notes || null,
+            payment_option: this.form.payment_option,
+            website_url: this.form.website_url,
+            items: this.cart.map(i => ({
+              product_id: i.product_id,
+              quantity: i.quantity,
+            })),
+          };
+
+          const res = await fetch('/api/orders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+
+          if (!res.ok) {
+            if (Array.isArray(data.detail) && data.detail.length > 0) {
+              const firstErr = data.detail[0];
+              this.errorMessage = (firstErr.msg || 'Mohon periksa kembali data pesanan Anda.').replace(/^Value error,\s*/i, '');
+            } else {
+              this.errorMessage = data.detail || 'Terjadi kesalahan saat menyimpan pesanan.';
+            }
+            this.submitting = false;
+            return;
+          }
+
+          this.cart = [];
+          this.saveCart();
+          window.location.href = data.redirect_url;
+        } catch (err) {
+          this.errorMessage = 'Koneksi terganggu. Mohon coba kirim pesanan kembali.';
+          this.submitting = false;
+        }
+      },
+    };
+  }
+</script>
+{% endblock %}

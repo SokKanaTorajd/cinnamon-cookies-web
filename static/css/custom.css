@@ -1,0 +1,76 @@
+/* Cinnamon Cookies & Pastry — Artisanal Warmth Custom Styles */
+
+[x-cloak] {
+  display: none !important;
+}
+
+:root {
+  --bg-cream: #FAF6F0;
+  --bg-beige: #F3ECE1;
+  --brand-cinnamon: #7C4D2B;
+  --brand-espresso: #3B2314;
+  --brand-caramel: #C69363;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-cream);
+  color: var(--brand-espresso);
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-cream);
+  color: var(--brand-espresso);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+/* Subtle warm linen surface depth */
+.surface-linen {
+  background-color: #FAF6F0;
+  background-image: radial-gradient(rgba(124, 77, 43, 0.045) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+.shadow-warm {
+  box-shadow: 0 10px 30px -12px rgba(59, 35, 20, 0.12), 0 2px 6px -2px rgba(59, 35, 20, 0.06);
+}
+
+.shadow-warm-lg {
+  box-shadow: 0 24px 48px -16px rgba(59, 35, 20, 0.18), 0 4px 12px -4px rgba(59, 35, 20, 0.08);
+}
+
+/* Visually hidden honeypot container (accessible-safe, invisible to humans) */
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Custom warm scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F3ECE1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C69363;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #7C4D2B;
+}

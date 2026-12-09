@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ settings.BRAND_NAME }} — {{ settings.BRAND_TAGLINE }}{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}Kue kering premium, brownies panggang, cake, donat, dan hampers 100% homemade di Situbondo, Jawa Timur. Tersertifikasi PIRT & Halal, freshly baked by order.{% endblock %}">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='32' fill='%237C4D2B'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='34' font-weight='bold' text-anchor='middle' fill='%23FAF6F0'%3EC%3C/text%3E%3C/svg%3E">
+
+  <!-- Google Fonts: Playfair Display + Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#FAF6F0',
+            beige: '#F3ECE1',
+            cinnamon: {
+              DEFAULT: '#7C4D2B',
+              dark: '#633B1F',
+              light: '#9A633C',
+            },
+            espresso: {
+              DEFAULT: '#3B2314',
+              muted: '#6E5241',
+            },
+            caramel: {
+              DEFAULT: '#C69363',
+              light: '#DFC1A0',
+            },
+            sage: {
+              DEFAULT: '#4D7C5B',
+              light: '#E7F2EA',
+            },
+          },
+          fontFamily: {
+            display: ['"Playfair Display"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Alpine.js for reactive UI without build step -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+
+  <link rel="stylesheet" href="/static/css/custom.css">
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="bg-cream text-espresso min-h-screen flex flex-col selection:bg-caramel/30 selection:text-espresso">
+  {% block body %}{% endblock %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>
