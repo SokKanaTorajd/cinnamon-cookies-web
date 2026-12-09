@@ -11,6 +11,7 @@ from datetime import timedelta
 _tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
 _tmp_db.close()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
+os.environ["DATABASE_URL_UNPOOLED"] = f"sqlite:///{_tmp_db.name}"
 os.environ["ENV"] = "development"
 os.environ["ADMIN_PIN"] = "2468"
 os.environ["SECRET_KEY"] = "test-secret-key-for-cinnamon-cookies-suite-123456"

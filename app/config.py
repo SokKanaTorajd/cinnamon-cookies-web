@@ -8,7 +8,16 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Load .env.local first (written by `neon deploy` / `neon env pull`), then fallback to .env
+load_dotenv(BASE_DIR / ".env.local")
 load_dotenv(BASE_DIR / ".env")
+
+
+def _normalize_pg_url(raw: str) -> str:
+    url = raw.strip()
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql://", 1)
+    return url
 
 
 class Settings:
@@ -18,13 +27,19 @@ class Settings:
         self.ENV: str = os.getenv("ENV", "development").strip().lower()
         self.IS_PRODUCTION: bool = self.ENV == "production"
 
-        # Neon PostgreSQL DATABASE_URL (fallback to local SQLite for frictionless local dev)
-        raw_db_url = os.getenv("DATABASE_URL", "").strip()
-        if raw_db_url.startswith("postgres://"):
-            raw_db_url = raw_db_url.replace("postgres://", "postgresql://", 1)
+        # Neon PostgreSQL pooled URL for serverless runtime traffic (with Vercel integration fallback)
+        raw_db_url = _normalize_pg_url(
+            os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or ""
+        )
         default_sqlite_path = Path("/tmp/cinnamon_dev.db") if os.getenv("VERCEL") else (BASE_DIR / "local_dev.db")
         self.DATABASE_URL: str = raw_db_url or f"sqlite:///{default_sqlite_path}"
         self.IS_POSTGRES: bool = self.DATABASE_URL.startswith("postgresql")
+
+        # Neon direct/unpooled URL for DDL/schema migrations (per Neon best practices)
+        raw_unpooled_url = _normalize_pg_url(
+            os.getenv("DATABASE_URL_UNPOOLED") or os.getenv("POSTGRES_URL_NON_POOLING") or ""
+        )
+        self.DATABASE_URL_UNPOOLED: str = raw_unpooled_url or self.DATABASE_URL
 
         self.BASE_URL: str = os.getenv("BASE_URL", "").strip().rstrip("/")
         self.ADMIN_PIN: str = os.getenv("ADMIN_PIN", "1234").strip()

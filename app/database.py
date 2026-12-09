@@ -18,9 +18,8 @@ class Base(DeclarativeBase):
     """SQLAlchemy declarative base for all ORM models."""
 
 
-def _build_engine():
+def _build_engine(url: str):
     """Create a Vercel Serverless-safe SQLAlchemy engine (NullPool for Neon PostgreSQL)."""
-    url = settings.DATABASE_URL
     if url.startswith("sqlite"):
         return create_engine(
             url,
@@ -29,7 +28,7 @@ def _build_engine():
             future=True,
         )
 
-    # Neon PostgreSQL pooled connection string (?sslmode=require)
+    # Neon PostgreSQL connection string (?sslmode=require)
     connect_args = {}
     if "sslmode=" not in url:
         connect_args["sslmode"] = "require"
@@ -43,7 +42,14 @@ def _build_engine():
     )
 
 
-engine = _build_engine()
+# Pooled engine for serverless request traffic (Neon PgBouncer -pooler)
+engine = _build_engine(settings.DATABASE_URL)
+# Direct/unpooled engine for DDL & schema migrations per Neon best practices
+migration_engine = (
+    _build_engine(settings.DATABASE_URL_UNPOOLED)
+    if settings.DATABASE_URL_UNPOOLED != settings.DATABASE_URL
+    else engine
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
@@ -58,7 +64,7 @@ def get_db() -> Generator[Session, None, None]:
 
 def _ensure_cancellation_columns() -> None:
     """Safely add cancellation columns if upgrading an existing database schema."""
-    inspector = inspect(engine)
+    inspector = inspect(migration_engine)
     if "orders" not in inspector.get_table_names():
         return
 
@@ -73,7 +79,7 @@ def _ensure_cancellation_columns() -> None:
         alter_statements.append("ALTER TABLE orders ADD COLUMN cancelled_at TIMESTAMP")
 
     if alter_statements:
-        with engine.begin() as conn:
+        with migration_engine.begin() as conn:
             for stmt in alter_statements:
                 conn.execute(text(stmt))
         logger.info("Applied schema upgrades for orders cancellation columns.")
@@ -92,7 +98,7 @@ def init_db(force: bool = False) -> None:
     from app import models  # noqa: F401
     from app.seed import seed_initial_data
 
-    Base.metadata.create_all(bind=engine)
+    Base.metadata.create_all(bind=migration_engine)
     _ensure_cancellation_columns()
 
     with SessionLocal() as db:
