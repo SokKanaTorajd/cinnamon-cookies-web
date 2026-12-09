@@ -26,12 +26,13 @@ class Settings:
     def __init__(self) -> None:
         self.ENV: str = os.getenv("ENV", "development").strip().lower()
         self.IS_PRODUCTION: bool = self.ENV == "production"
+        self.IS_VERCEL: bool = bool(os.getenv("VERCEL"))
 
         # Neon PostgreSQL pooled URL for serverless runtime traffic (with Vercel integration fallback)
         raw_db_url = _normalize_pg_url(
             os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or ""
         )
-        default_sqlite_path = Path("/tmp/cinnamon_dev.db") if os.getenv("VERCEL") else (BASE_DIR / "local_dev.db")
+        default_sqlite_path = Path("/tmp/cinnamon_dev.db") if self.IS_VERCEL else (BASE_DIR / "local_dev.db")
         self.DATABASE_URL: str = raw_db_url or f"sqlite:///{default_sqlite_path}"
         self.IS_POSTGRES: bool = self.DATABASE_URL.startswith("postgresql")
 
@@ -44,9 +45,9 @@ class Settings:
         self.BASE_URL: str = os.getenv("BASE_URL", "").strip().rstrip("/")
         self.ADMIN_PIN: str = os.getenv("ADMIN_PIN", "1234").strip()
         # Generate a process-local random fallback secret if SECRET_KEY is unset in dev
-        self.SECRET_KEY: str = (
-            os.getenv("SECRET_KEY", "").strip() or secrets.token_urlsafe(32)
-        )
+        raw_secret = os.getenv("SECRET_KEY", "").strip()
+        self.HAS_EXPLICIT_SECRET_KEY: bool = bool(raw_secret)
+        self.SECRET_KEY: str = raw_secret or secrets.token_urlsafe(32)
         self.ADMIN_WA_NUMBER: str = (
             os.getenv("ADMIN_WA_NUMBER", "6285175005490")
             .strip()

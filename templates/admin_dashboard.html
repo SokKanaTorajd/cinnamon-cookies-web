@@ -57,6 +57,21 @@
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
 
+    <!-- Database Status Warning on Vercel if DATABASE_URL or SECRET_KEY is missing -->
+    {% if settings.IS_VERCEL and not settings.IS_POSTGRES %}
+    <div class="rounded-2xl px-4 py-4 text-sm border bg-red-50 border-red-300 text-red-950 space-y-1">
+      <p class="font-bold">⚠️ DATABASE_URL Neon belum aktif di Vercel!</p>
+      <p class="text-xs leading-relaxed">
+        Saat ini aplikasi memakai SQLite sementara di <code>/tmp</code>, sehingga pesanan baru atau perubahan status bisa hilang saat Vercel mengganti instance serverless.
+        Segera tambahkan <strong><code>DATABASE_URL</code></strong> (dan <strong><code>SECRET_KEY</code></strong>) di <strong>Vercel → Settings → Environment Variables</strong>, lalu klik <strong>Redeploy</strong>.
+      </p>
+    </div>
+    {% elif settings.IS_VERCEL and not settings.HAS_EXPLICIT_SECRET_KEY %}
+    <div class="rounded-2xl px-4 py-3 text-xs font-medium border bg-amber-50 border-amber-300 text-amber-950">
+      ⚠️ <strong>Tips:</strong> Tambahkan <code>SECRET_KEY</code> tetap (minimal 32 karakter acak) di <strong>Vercel → Settings → Environment Variables</strong> agar sesi login admin tidak sering keluar saat cold start.
+    </div>
+    {% endif %}
+
     <!-- Flash Notification -->
     {% if flash %}
     <div class="rounded-2xl px-4 py-3.5 text-sm font-semibold border
