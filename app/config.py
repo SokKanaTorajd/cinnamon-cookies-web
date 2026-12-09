@@ -48,7 +48,7 @@ class Settings:
             os.getenv("SECRET_KEY", "").strip() or secrets.token_urlsafe(32)
         )
         self.ADMIN_WA_NUMBER: str = (
-            os.getenv("ADMIN_WA_NUMBER", "6281234567890")
+            os.getenv("ADMIN_WA_NUMBER", "6285175005490")
             .strip()
             .lstrip("+")
             .replace(" ", "")
