@@ -102,11 +102,15 @@ def test_completed_order_cannot_be_cancelled_or_edited_and_shows_all_checkmarks_
         assert edit_done.status_code == 303
         assert "msg=invalid_action" in edit_done.headers["location"]
 
-        # 3. Customer tracking page for SELESAI order shows 6 green checkmarks (&#10003;) and no step 6 number
+        # 3. Customer tracking page for SELESAI order shows 6 green checkmarks & direct review CTA
         track_done = c.get("/order/CIN-3B8X5Q")
         assert track_done.status_code == 200
         assert track_done.text.count("&#10003;") == 6
-        assert "Bagikan ulasan Anda" in track_done.text
+        assert "/?tulis_ulasan=1#ulasan" in track_done.text
+
+        # Admin WA link for completed/paid order invites customer to review with direct link
+        assert "tulis_ulasan%3D1" in selesai_tab.text
+        assert "Kirim Ucapan &amp; Link Ulasan via WA" in selesai_tab.text
 
         # 4. Admin Audit Logs section displays recorded events
         logs_res = c.get("/admin?section=logs")

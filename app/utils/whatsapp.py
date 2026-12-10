@@ -90,25 +90,54 @@ def build_admin_pelunasan_wa_url(order: Order, base_url: str) -> str:
 
 
 def build_admin_update_wa_url(order: Order, base_url: str) -> str:
-    """Build general status update WhatsApp message from Admin to customer."""
+    """Build status update WhatsApp message; invites customer to leave a review when Lunas/Selesai."""
     customer_wa = normalize_wa_number(order.customer_phone)
     tracking_link = f"{base_url}/order/{order.order_code}"
+    review_link = f"{base_url}/?tulis_ulasan=1#ulasan"
     prod_label = PRODUCTION_STATUS_META.get(order.production_status, {}).get(
         "label", order.production_status
     )
     pay_label = PAYMENT_STATUS_META.get(order.payment_status, {}).get(
         "label", order.payment_status
     )
-    message = (
-        f"Halo Kak {order.customer_name} 🍪\n"
-        f"Update terbaru pesanan Kakak di *Cinnamon Cookies & Pastry*:\n\n"
-        f"*Kode Order:* {order.order_code}\n"
-        f"*Status Produksi:* {prod_label}\n"
-        f"*Status Pembayaran:* {pay_label}\n"
-        f"*Jadwal Ambil/Kirim:* {format_tanggal_id(order.delivery_date, with_day=True)}\n\n"
-        f"Pantau progres pesanan kapan saja di link berikut:\n{tracking_link}\n\n"
-        f"Terima kasih sudah memesan homemade cookies kami! 💛"
-    )
+
+    if order.production_status == "SELESAI":
+        message = (
+            f"Halo Kak {order.customer_name},\n"
+            f"Terima kasih banyak sudah memesan di *Cinnamon Cookies & Pastry*!\n\n"
+            f"*Kode Order:* {order.order_code}\n"
+            f"*Status Produksi:* {prod_label}\n"
+            f"*Status Pembayaran:* {pay_label}\n"
+            f"*Jadwal Ambil/Kirim:* {format_tanggal_id(order.delivery_date, with_day=True)}\n\n"
+            f"Semoga kue homemade kami cocok dan disukai keluarga.\n"
+            f"Jika berkenan, Kakak bisa berbagi ulasan singkat lewat link berikut ya:\n"
+            f"{review_link}\n\n"
+            f"Detail & bukti pesanan:\n{tracking_link}\n\n"
+            f"Sampai jumpa di Pre-Order berikutnya!"
+        )
+    elif order.payment_status == "LUNAS":
+        message = (
+            f"Halo Kak {order.customer_name},\n"
+            f"Update terbaru pesanan Kakak di *Cinnamon Cookies & Pastry*:\n\n"
+            f"*Kode Order:* {order.order_code}\n"
+            f"*Status Produksi:* {prod_label}\n"
+            f"*Status Pembayaran:* {pay_label}\n"
+            f"*Jadwal Ambil/Kirim:* {format_tanggal_id(order.delivery_date, with_day=True)}\n\n"
+            f"Pantau progres pesanan kapan saja di link berikut:\n{tracking_link}\n\n"
+            f"Setelah kue dinikmati, Kakak juga bisa berbagi ulasan di sini ya:\n{review_link}\n\n"
+            f"Terima kasih sudah memesan homemade cookies kami!"
+        )
+    else:
+        message = (
+            f"Halo Kak {order.customer_name},\n"
+            f"Update terbaru pesanan Kakak di *Cinnamon Cookies & Pastry*:\n\n"
+            f"*Kode Order:* {order.order_code}\n"
+            f"*Status Produksi:* {prod_label}\n"
+            f"*Status Pembayaran:* {pay_label}\n"
+            f"*Jadwal Ambil/Kirim:* {format_tanggal_id(order.delivery_date, with_day=True)}\n\n"
+            f"Pantau progres pesanan kapan saja di link berikut:\n{tracking_link}\n\n"
+            f"Terima kasih sudah memesan homemade cookies kami!"
+        )
     return f"https://wa.me/{customer_wa}?text={quote(message)}"
 
 

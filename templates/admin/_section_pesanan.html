@@ -326,9 +326,14 @@
         href="{{ card.wa_update_url }}"
         target="_blank"
         rel="noopener noreferrer"
-        class="px-3.5 py-2.5 rounded-xl bg-beige hover:bg-caramel/30 text-espresso font-semibold text-xs sm:text-sm border border-espresso/15 transition"
+        class="px-3.5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm border transition
+          {% if o.production_status == 'SELESAI' %}
+            bg-sage-light hover:bg-emerald-100 text-sage border-sage/30 font-bold
+          {% else %}
+            bg-beige hover:bg-caramel/30 text-espresso border-espresso/15
+          {% endif %}"
       >
-        Kirim Update via WA
+        {% if o.production_status == 'SELESAI' %}Kirim Ucapan &amp; Link Ulasan via WA{% else %}Kirim Update via WA{% endif %}
       </a>
 
       {% if o.production_status != 'SELESAI' %}

@@ -277,15 +277,54 @@
         {% endif %}
       </div>
 
+      <!-- Review CTA Card when Order is Completed or Fully Paid -->
+      {% if order.production_status == 'SELESAI' %}
+      <div class="rounded-2xl bg-sage-light/80 border border-sage/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-xs font-bold uppercase tracking-wider text-sage">Pesanan Selesai &amp; Lunas</p>
+          <p class="font-display font-bold text-lg text-espresso">Puas dengan kue buatan kami?</p>
+          <p class="text-xs text-espresso-muted leading-relaxed">
+            Bagikan cerita singkat Kakak agar membantu pelanggan lain memilih kue favorit di Cinnamon Cookies &amp; Pastry.
+          </p>
+        </div>
+        <a
+          id="order-write-review-cta"
+          href="/?tulis_ulasan=1#ulasan"
+          class="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-bold text-xs sm:text-sm shadow-warm transition shrink-0"
+        >
+          <span>&#9733; Tulis Ulasan Anda</span>
+        </a>
+      </div>
+      {% endif %}
+
       <!-- Subtle Change / Cancel Contact Admin Link (hidden when completed; encourages review instead) -->
       <div class="pt-4 border-t border-espresso/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         {% if order.production_status == 'SELESAI' %}
         <a
-          href="/#ulasan"
+          href="/?tulis_ulasan=1#ulasan"
           class="font-semibold text-sage hover:text-emerald-800 underline underline-offset-4 transition text-center sm:text-left"
         >
-          Puas dengan kue kami? Bagikan ulasan Anda di sini &#9733;
+          Bagikan ulasan Anda di sini &#9733;
         </a>
+        {% elif order.payment_status == 'LUNAS' %}
+        <div class="flex flex-wrap items-center gap-3">
+          <a
+            href="/?tulis_ulasan=1#ulasan"
+            class="font-semibold text-sage hover:text-emerald-800 underline underline-offset-4 transition"
+          >
+            Tulis Ulasan &#9733;
+          </a>
+          <span class="text-espresso/30">&middot;</span>
+          <a
+            href="{{ wa_change_cancel_url }}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-espresso-muted hover:text-cinnamon underline underline-offset-4 transition"
+            id="contact-admin-cancel-link"
+          >
+            Ingin ubah atau batalkan pesanan? Hubungi Admin via WA
+          </a>
+        </div>
         {% else %}
         <a
           href="{{ wa_change_cancel_url }}"
