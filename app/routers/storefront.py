@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Dict
+from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from app.models import (
     PRODUCT_CATEGORIES,
     Category,
     MediaAsset,
+    Order,
     Product,
     Review,
     utcnow_naive,
@@ -26,6 +27,7 @@ from app.security import (
     get_all_app_settings,
     get_client_ip,
     is_public_rate_limited,
+    mask_customer_name,
     record_public_rate_limit_event,
 )
 from app.services.audit_service import record_audit_log
@@ -54,8 +56,52 @@ def serve_media_asset(asset_id: int, db: Session = Depends(get_db)):
     )
 
 
+def _safe_order_location(order: Order) -> str:
+    """Derive a privacy-safe region label from order delivery_method (never exposes street address)."""
+    if order.delivery_method in ("Ambil di Tempat", "Kurir Lokal Situbondo"):
+        return "Situbondo"
+    return "Luar Kota"
+
+
+def _summarize_order_products(order: Order) -> str:
+    """Build a concise deduplicated summary of ordered product names (<= 150 chars)."""
+    names: List[str] = []
+    for it in order.items:
+        clean = (it.product_name or "").strip()
+        if clean and clean not in names:
+            names.append(clean)
+    summary = ", ".join(names)
+    return summary[:147] + "..." if len(summary) > 150 else summary
+
+
+def _build_order_review_context(db: Session, raw_order_code: str) -> Optional[Dict[str, Any]]:
+    """Lookup non-cancelled order for pre-filled verified review modal (PII-masked for public GET)."""
+    code = (raw_order_code or "").strip().upper()
+    if not code:
+        return None
+    order = db.execute(
+        select(Order).where(Order.order_code == code, Order.production_status != "DIBATALKAN")
+    ).scalar_one_or_none()
+    if order is None:
+        return None
+    existing_rev = db.execute(
+        select(Review.id).where(Review.order_code == order.order_code)
+    ).scalar_one_or_none()
+    return {
+        "order_code": order.order_code,
+        "display_name": mask_customer_name(order.customer_name),
+        "location": _safe_order_location(order),
+        "product_summary": _summarize_order_products(order),
+        "already_reviewed": existing_rev is not None,
+    }
+
+
 @router.get("/", response_class=HTMLResponse)
-def storefront(request: Request, db: Session = Depends(get_db)):
+def storefront(
+    request: Request,
+    order: str = Query(default="", max_length=20),
+    db: Session = Depends(get_db),
+):
     """Public mobile-first storefront with catalog, active promos, approved reviews, FAQ & cart."""
     products = (
         db.execute(
@@ -107,6 +153,7 @@ def storefront(request: Request, db: Session = Depends(get_db)):
     po_banner_text = banner_row.value if banner_row is not None else settings.PO_BANNER_TEXT
     po_schedule = get_po_schedule_config(db, settings_map=smap)
     full_po_dates = get_full_po_dates(db) if po_schedule["daily_po_limit"] > 0 else []
+    review_order_context = _build_order_review_context(db, order) if order else None
     today = today_wib()
 
     return templates.TemplateResponse(
@@ -120,6 +167,7 @@ def storefront(request: Request, db: Session = Depends(get_db)):
             "approved_reviews": approved_reviews,
             "review_count": len(approved_reviews),
             "avg_rating": avg_rating,
+            "review_order_context_json": review_order_context,
             "po_banner_text": po_banner_text,
             "po_daily_limit": po_schedule["daily_po_limit"],
             "po_blackout_dates_json": po_schedule["blackout_dates"],
@@ -138,7 +186,7 @@ def submit_public_review(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """Accept a public customer review; rate-limited per IP and stored pending Admin approval."""
+    """Accept a public or verified-order customer review (always pending Admin approval)."""
     if payload.website_url and payload.website_url.strip():
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -160,10 +208,47 @@ def submit_public_review(
             },
         )
 
+    verified_order_code: Optional[str] = None
+    is_verified = False
+    final_name = payload.reviewer_name or "Pelanggan"
+    final_location = payload.reviewer_location
+    final_product = payload.product_name
+
+    if payload.order_code:
+        order_obj = db.execute(
+            select(Order).where(
+                Order.order_code == payload.order_code,
+                Order.production_status != "DIBATALKAN",
+            )
+        ).scalar_one_or_none()
+        if order_obj is None:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={"detail": "Kode pesanan tidak ditemukan atau sudah dibatalkan."},
+            )
+        dup_review = db.execute(
+            select(Review.id).where(Review.order_code == order_obj.order_code)
+        ).scalar_one_or_none()
+        if dup_review is not None:
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={
+                    "detail": f"Terima kasih, ulasan untuk pesanan {order_obj.order_code} sudah pernah dikirim sebelumnya."
+                },
+            )
+        # Authoritatively derive name, safe location, and ordered products from DB
+        verified_order_code = order_obj.order_code
+        is_verified = True
+        final_name = order_obj.customer_name
+        final_location = _safe_order_location(order_obj)
+        final_product = _summarize_order_products(order_obj) or None
+
     review = Review(
-        reviewer_name=payload.reviewer_name,
-        reviewer_location=payload.reviewer_location,
-        product_name=payload.product_name,
+        order_code=verified_order_code,
+        is_verified_buyer=is_verified,
+        reviewer_name=final_name,
+        reviewer_location=final_location,
+        product_name=final_product,
         rating=payload.rating,
         comment=payload.comment,
         is_approved=False,
@@ -175,10 +260,14 @@ def submit_public_review(
     record_audit_log(
         db,
         category="REVIEW",
-        action="REVIEW_SUBMITTED",
+        action="REVIEW_SUBMITTED_VERIFIED" if is_verified else "REVIEW_SUBMITTED",
         actor="Guest",
-        entity_ref=payload.reviewer_name,
-        message=f"Ulasan baru ({payload.rating}★) dari {payload.reviewer_name} menunggu persetujuan Admin.",
+        entity_ref=verified_order_code or final_name,
+        message=(
+            f"Ulasan terverifikasi ({payload.rating}★) untuk order {verified_order_code} ({final_name}) menunggu persetujuan."
+            if is_verified
+            else f"Ulasan pengunjung umum ({payload.rating}★) dari {final_name} menunggu persetujuan."
+        ),
         ip_address=client_ip,
     )
     db.commit()
@@ -186,6 +275,8 @@ def submit_public_review(
 
     return {
         "id": review.id,
+        "order_code": review.order_code,
+        "is_verified_buyer": review.is_verified_buyer,
         "is_approved": False,
         "message": (
             "Terima kasih atas ulasan Anda! Ulasan sudah diterima dan akan tampil di website "

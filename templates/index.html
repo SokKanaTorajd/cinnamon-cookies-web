@@ -470,7 +470,14 @@
                 {{ rev.reviewer_name[:1] | upper }}
               </div>
               <div class="min-w-0">
-                <p class="text-sm font-bold text-espresso truncate">{{ rev.reviewer_name }}</p>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <p class="text-sm font-bold text-espresso truncate">{{ rev.reviewer_name }}</p>
+                  {% if rev.is_verified_buyer %}
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-sage-light text-sage text-[10px] font-bold" title="Pembeli Terverifikasi">
+                    &#10003; Terverifikasi
+                  </span>
+                  {% endif %}
+                </div>
                 <p class="text-xs text-espresso-muted truncate">
                   {% if rev.reviewer_location %}{{ rev.reviewer_location }}{% else %}Pelanggan Cinnamon{% endif %}
                 </p>
@@ -1069,13 +1076,56 @@
           </div>
         </template>
 
-        <template x-if="!reviewModal.successMessage">
+        <template x-if="!reviewModal.successMessage && reviewModal.orderContext && reviewModal.orderContext.already_reviewed">
+          <div class="text-center py-6 space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-full bg-sage-light text-sage flex items-center justify-center">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+              </svg>
+            </div>
+            <h3 class="font-display font-bold text-2xl text-espresso">Ulasan Sudah Diterima</h3>
+            <p class="text-sm text-espresso-muted leading-relaxed">
+              Terima kasih banyak! Ulasan untuk pesanan <strong x-text="reviewModal.orderContext.order_code"></strong> sudah pernah dikirim sebelumnya.
+            </p>
+            <button
+              type="button"
+              @click="reviewModal.open = false"
+              class="inline-flex items-center px-6 py-2.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-sm font-bold transition"
+            >
+              Tutup
+            </button>
+          </div>
+        </template>
+
+        <template x-if="!reviewModal.successMessage && !(reviewModal.orderContext && reviewModal.orderContext.already_reviewed)">
           <form @submit.prevent="submitReview()" class="space-y-4" id="public-review-form" novalidate>
             <!-- Honeypot anti-spam -->
             <div class="hp-field" aria-hidden="true">
               <label for="rev_website_url">Website</label>
               <input type="text" id="rev_website_url" x-model="reviewModal.website_url" tabindex="-1" autocomplete="off">
             </div>
+
+            <!-- Read-Only Verified Order Context (when opened from WA / Tracking Link) -->
+            <template x-if="reviewModal.orderContext">
+              <div class="rounded-2xl bg-sage-light/70 border border-sage/30 p-4 space-y-1.5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sage text-white font-bold text-[11px]">
+                    &#10003; Pembeli Terverifikasi
+                  </span>
+                  <span class="font-mono font-bold text-espresso" x-text="reviewModal.orderContext.order_code"></span>
+                </div>
+                <p class="text-espresso pt-1">
+                  <strong>Pemesan:</strong> <span x-text="reviewModal.orderContext.display_name"></span>
+                  &middot; <span class="text-espresso-muted" x-text="reviewModal.orderContext.location"></span>
+                </p>
+                <p class="text-espresso" x-show="reviewModal.orderContext.product_summary">
+                  <strong>Produk Dipesan:</strong> <span x-text="reviewModal.orderContext.product_summary"></span>
+                </p>
+                <p class="text-[11px] text-espresso-muted pt-0.5">
+                  Data di atas diambil otomatis dari pesanan Anda &mdash; cukup pilih bintang dan tulis ulasan di bawah.
+                </p>
+              </div>
+            </template>
 
             <!-- Interactive Star Rating -->
             <div>
@@ -1094,45 +1144,50 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label for="rev_name" class="block text-xs font-bold text-espresso mb-1">Nama Anda <span class="text-red-600">*</span></label>
-                <input
-                  id="rev_name"
-                  type="text"
-                  x-model="reviewModal.reviewer_name"
-                  required
-                  maxlength="80"
-                  placeholder="Contoh: Ibu Dewi"
-                  class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
-                >
-              </div>
-              <div>
-                <label for="rev_location" class="block text-xs font-bold text-espresso mb-1">Kota / Area (Opsional)</label>
-                <input
-                  id="rev_location"
-                  type="text"
-                  x-model="reviewModal.reviewer_location"
-                  maxlength="80"
-                  placeholder="Contoh: Panji, Situbondo"
-                  class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
-                >
-              </div>
-            </div>
+            <!-- Manual Name/Area/Product inputs ONLY shown for Open Landing Page reviews -->
+            <template x-if="!reviewModal.orderContext">
+              <div class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="rev_name" class="block text-xs font-bold text-espresso mb-1">Nama Anda <span class="text-red-600">*</span></label>
+                    <input
+                      id="rev_name"
+                      type="text"
+                      x-model="reviewModal.reviewer_name"
+                      required
+                      maxlength="80"
+                      placeholder="Contoh: Ibu Dewi"
+                      class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                    >
+                  </div>
+                  <div>
+                    <label for="rev_location" class="block text-xs font-bold text-espresso mb-1">Kota / Area (Opsional)</label>
+                    <input
+                      id="rev_location"
+                      type="text"
+                      x-model="reviewModal.reviewer_location"
+                      maxlength="80"
+                      placeholder="Contoh: Panji, Situbondo"
+                      class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                    >
+                  </div>
+                </div>
 
-            <div>
-              <label for="rev_product" class="block text-xs font-bold text-espresso mb-1">Produk yang Dipesan (Opsional)</label>
-              <select
-                id="rev_product"
-                x-model="reviewModal.product_name"
-                class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
-              >
-                <option value="">-- Pilih produk (opsional) --</option>
-                <template x-for="p in products" :key="p.id">
-                  <option :value="p.name" x-text="p.name"></option>
-                </template>
-              </select>
-            </div>
+                <div>
+                  <label for="rev_product" class="block text-xs font-bold text-espresso mb-1">Produk yang Dipesan (Opsional)</label>
+                  <select
+                    id="rev_product"
+                    x-model="reviewModal.product_name"
+                    class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon focus:ring-2 focus:ring-cinnamon/20"
+                  >
+                    <option value="">-- Pilih produk (opsional) --</option>
+                    <template x-for="p in products" :key="p.id">
+                      <option :value="p.name" x-text="p.name"></option>
+                    </template>
+                  </select>
+                </div>
+              </div>
+            </template>
 
             <div>
               <label for="rev_comment" class="block text-xs font-bold text-espresso mb-1">Ulasan Anda <span class="text-red-600">*</span></label>
@@ -1186,6 +1241,7 @@
   const DEFAULT_DELIVERY_DATE = {{ default_delivery_iso | tojson }};
   const PO_BLACKOUT_DATES = {{ po_blackout_dates_json | tojson }};
   const PO_FULL_DATES = {{ po_full_dates_json | tojson }};
+  const REVIEW_ORDER_CONTEXT = {{ review_order_context_json | tojson }};
 
   function storefrontApp() {
     return {
@@ -1224,6 +1280,7 @@
       ],
       reviewModal: {
         open: false,
+        orderContext: REVIEW_ORDER_CONTEXT,
         reviewer_name: '',
         reviewer_location: '',
         product_name: '',
@@ -1495,7 +1552,8 @@
 
       async submitReview() {
         this.reviewModal.errorMessage = '';
-        if (!this.reviewModal.reviewer_name.trim() || this.reviewModal.reviewer_name.trim().length < 2) {
+        const hasOrderCtx = Boolean(this.reviewModal.orderContext && this.reviewModal.orderContext.order_code);
+        if (!hasOrderCtx && (!this.reviewModal.reviewer_name.trim() || this.reviewModal.reviewer_name.trim().length < 2)) {
           this.reviewModal.errorMessage = 'Mohon isi nama Anda minimal 2 karakter.';
           return;
         }
@@ -1506,14 +1564,21 @@
 
         this.reviewModal.submitting = true;
         try {
-          const payload = {
-            reviewer_name: this.reviewModal.reviewer_name,
-            reviewer_location: this.reviewModal.reviewer_location || null,
-            product_name: this.reviewModal.product_name || null,
-            rating: Number(this.reviewModal.rating) || 5,
-            comment: this.reviewModal.comment,
-            website_url: this.reviewModal.website_url,
-          };
+          const payload = hasOrderCtx
+            ? {
+                order_code: this.reviewModal.orderContext.order_code,
+                rating: Number(this.reviewModal.rating) || 5,
+                comment: this.reviewModal.comment,
+                website_url: this.reviewModal.website_url,
+              }
+            : {
+                reviewer_name: this.reviewModal.reviewer_name,
+                reviewer_location: this.reviewModal.reviewer_location || null,
+                product_name: this.reviewModal.product_name || null,
+                rating: Number(this.reviewModal.rating) || 5,
+                comment: this.reviewModal.comment,
+                website_url: this.reviewModal.website_url,
+              };
           const res = await fetch('/api/reviews', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1531,6 +1596,9 @@
           }
 
           this.reviewModal.successMessage = data.message || 'Terima kasih! Ulasan Anda menunggu persetujuan Admin.';
+          if (this.reviewModal.orderContext) {
+            this.reviewModal.orderContext.already_reviewed = true;
+          }
           this.reviewModal.reviewer_name = '';
           this.reviewModal.reviewer_location = '';
           this.reviewModal.product_name = '';

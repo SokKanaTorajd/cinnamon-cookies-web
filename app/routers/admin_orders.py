@@ -9,7 +9,7 @@ from datetime import date
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Form, Query, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,14 @@ from app.services.audit_service import record_audit_log
 from app.services.date_filter import resolve_date_filter
 from app.services.order_service import compute_authoritative_items
 from app.services.promo_service import claim_promo_usage_atomic, evaluate_promo, release_promo_usage
-from app.utils import PAYMENT_STATUS_META, PRODUCTION_STATUS_META, format_datetime_wib, upsert_customer
+from app.utils import (
+    PAYMENT_STATUS_META,
+    PRODUCTION_STATUS_META,
+    build_admin_update_wa_url,
+    format_datetime_wib,
+    get_base_url,
+    upsert_customer,
+)
 from app.web import admin_redirect, require_admin_session, templates
 
 router = APIRouter(tags=["admin-orders"])
@@ -56,14 +63,19 @@ def admin_confirm_payment(
             tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
         )
 
+    now = utcnow_naive()
     if confirm_type == "DP_50":
         dp_amount = order.total_amount // 2
         order.payment_option = "DP_50"
         order.paid_amount = dp_amount
+        order.dp_paid_amount = dp_amount
+        order.dp_paid_at = now
         order.remaining_amount = order.total_amount - dp_amount
         order.payment_status = "DP_TERKONFIRMASI"
     elif confirm_type == "FULL":
         order.paid_amount = order.total_amount
+        order.dp_paid_amount = 0
+        order.paid_at = now
         order.remaining_amount = 0
         order.payment_status = "LUNAS"
     else:
@@ -171,9 +183,15 @@ def admin_mark_paid(
             tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
         )
 
+    now = utcnow_naive()
+    if order.dp_paid_amount == 0 and 0 < order.paid_amount < order.total_amount:
+        order.dp_paid_amount = order.paid_amount
+        if order.dp_paid_at is None:
+            order.dp_paid_at = order.created_at
     order.paid_amount = order.total_amount
     order.remaining_amount = 0
     order.payment_status = "LUNAS"
+    order.paid_at = now
     if order.production_status == "MENUNGGU_KONFIRMASI":
         order.production_status = "ANTRIAN_BAKING"
 
@@ -350,12 +368,19 @@ def admin_create_manual_order(
         discount_amount = promo_eval.discount_amount
         total_amount = promo_eval.final_total
 
+    now = utcnow_naive()
+    dp_paid_amount = 0
+    dp_paid_at = None
+    paid_at = None
     if initial_payment_status == "LUNAS":
         paid_amount = total_amount
         remaining_amount = 0
+        paid_at = now
         production_status = "ANTRIAN_BAKING"
     elif initial_payment_status == "DP_TERKONFIRMASI":
         paid_amount = total_amount // 2
+        dp_paid_amount = paid_amount
+        dp_paid_at = now
         remaining_amount = total_amount - paid_amount
         payment_option = "DP_50"
         production_status = "ANTRIAN_BAKING"
@@ -393,6 +418,9 @@ def admin_create_manual_order(
         payment_option=payment_option,
         paid_amount=paid_amount,
         remaining_amount=remaining_amount,
+        dp_paid_amount=dp_paid_amount,
+        dp_paid_at=dp_paid_at,
+        paid_at=paid_at,
         payment_status=initial_payment_status,
         production_status=production_status,
         refunded_amount=0,
@@ -511,6 +539,51 @@ def admin_order_packing_slip(
             ),
         },
     )
+
+
+@router.post("/admin/orders/{order_code}/send-review-invite")
+def admin_mark_review_invite_sent(
+    order_code: str,
+    request: Request,
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Record one-time sending of thank-you & review invitation WA link for a completed order."""
+    session_data = require_admin_session(request)
+    if session_data is None:
+        return JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": "Sesi admin habis."})
+    if not verify_csrf_token(session_data, csrf_token):
+        return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content={"detail": "CSRF tidak valid."})
+
+    order = db.execute(
+        select(Order).where(Order.order_code == order_code.strip().upper())
+    ).scalar_one_or_none()
+    if order is None or order.production_status != "SELESAI":
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"detail": "Ucapan & link ulasan hanya tersedia untuk pesanan berstatus Selesai."},
+        )
+
+    base_url = get_base_url(str(request.base_url))
+    already_sent = order.review_invite_sent_at is not None
+    if not already_sent:
+        order.review_invite_sent_at = utcnow_naive()
+        record_audit_log(
+            db,
+            category="ORDER",
+            action="REVIEW_INVITE_SENT",
+            entity_ref=order.order_code,
+            message=f"Ucapan terima kasih & link ulasan dikirim via WA ke {order.customer_name} ({order.order_code}).",
+            ip_address=get_client_ip(request),
+        )
+        db.commit()
+
+    return {
+        "ok": True,
+        "already_sent": already_sent,
+        "sent_at_label": format_datetime_wib(order.review_invite_sent_at),
+        "wa_url": build_admin_update_wa_url(order, base_url),
+    }
 
 
 @router.get("/admin/export-csv")

@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_lunas %}Struk Lunas{% else %}Bukti Pembayaran DP{% endif %} {{ order.order_code }} — {{ settings.BRAND_NAME }}{% endblock %}
+
+{% block head_extra %}
+<style>
+  @media print {
+    .no-print { display: none !important; }
+    body { background: #ffffff !important; }
+    .receipt-card { box-shadow: none !important; border: 1.5px solid #3B2314 !important; margin: 0 !important; max-width: 100% !important; }
+  }
+</style>
+{% endblock %}
+
+{% block body %}
+<div class="min-h-screen bg-cream py-6 px-4">
+  <div class="max-w-lg mx-auto space-y-4">
+
+    <!-- Top Utility Bar (Hidden when Printing / Saving PDF) -->
+    <div class="no-print flex items-center justify-between gap-2">
+      <a
+        href="{% if is_admin %}/admin{% else %}/order/{{ order.order_code }}{% endif %}"
+        class="text-xs font-bold text-cinnamon hover:underline"
+      >
+        &larr; {% if is_admin %}Kembali ke Dashboard Admin{% else %}Kembali ke Detail Pesanan{% endif %}
+      </a>
+      <button
+        id="print-receipt-btn"
+        type="button"
+        onclick="window.print()"
+        class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-xs font-bold shadow-xs transition"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+        </svg>
+        <span>Cetak / Simpan PDF</span>
+      </button>
+    </div>
+
+    <!-- Digital Receipt Card -->
+    <article class="receipt-card bg-white rounded-3xl p-6 sm:p-7 border border-espresso/15 shadow-warm-lg space-y-5 relative overflow-hidden">
+
+      <!-- Brand Header & Official Status Stamp -->
+      <div class="flex items-start justify-between gap-4 pb-4 border-b-2 border-dashed border-espresso/15">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-full bg-cinnamon text-cream font-display font-bold text-xl flex items-center justify-center shrink-0">C</div>
+          <div>
+            <p class="font-display font-bold text-lg text-espresso leading-tight">{{ settings.BRAND_NAME }}</p>
+            <p class="text-[11px] text-espresso-muted">{{ settings.BRAND_LOCATION }} &middot; Halal &amp; PIRT</p>
+            <p class="text-[11px] text-espresso-muted">WA Admin: +{{ settings.ADMIN_WA_NUMBER }}</p>
+          </div>
+        </div>
+
+        <div class="text-right shrink-0">
+          {% if is_lunas %}
+          <span class="inline-block px-3 py-1 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-800 font-extrabold text-xs tracking-widest uppercase">
+            LUNAS
+          </span>
+          {% else %}
+          <span class="inline-block px-3 py-1 rounded-xl border-2 border-sky-600 bg-sky-50 text-sky-900 font-extrabold text-xs tracking-wider uppercase">
+            BUKTI DP 50%
+          </span>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Receipt Title & Order Reference -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-cream/90 rounded-2xl px-4 py-3 border border-espresso/10">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-widest text-cinnamon">
+            {% if is_lunas %}Struk Pembayaran Resmi{% else %}Bukti Penerimaan Uang Muka (DP){% endif %}
+          </p>
+          <p class="font-mono font-bold text-lg text-espresso">{{ order.order_code }}</p>
+        </div>
+        <div class="text-right text-xs text-espresso-muted">
+          <p>Tgl Order: <strong class="text-espresso">{{ order.created_at | tanggal_id }}</strong></p>
+          <p>Ambil/Kirim: <strong class="text-espresso">{{ order.delivery_date | tanggal_id }}</strong></p>
+        </div>
+      </div>
+
+      <!-- Customer Summary (PII-masked for public viewers, full for Admin) -->
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-espresso-muted">Pemesan</p>
+          <p class="font-bold text-sm text-espresso mt-0.5">{{ display_name }}</p>
+          <p class="text-espresso-muted">{{ display_phone }}</p>
+        </div>
+        <div class="text-right">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-espresso-muted">Pengiriman</p>
+          <p class="font-bold text-espresso mt-0.5">{{ order.delivery_method }}</p>
+          <p class="text-espresso-muted">Status: {{ prod_meta.label }}</p>
+        </div>
+        {% if display_address %}
+        <div class="col-span-2 pt-2 border-t border-espresso/10">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-espresso-muted">Alamat</p>
+          <p class="text-espresso mt-0.5 leading-relaxed">{{ display_address }}</p>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Itemized Line Items -->
+      <div class="space-y-2">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-espresso-muted">Rincian Pesanan</p>
+        <div class="divide-y divide-espresso/10 border-y border-espresso/15 text-xs sm:text-sm">
+          {% for it in order.items %}
+          <div class="py-2.5 flex items-start justify-between gap-3">
+            <div>
+              <p class="font-semibold text-espresso">{{ it.product_name }}</p>
+              <p class="text-[11px] text-espresso-muted">{{ it.quantity }} &times; {{ it.unit_price | rupiah }}</p>
+            </div>
+            <span class="font-bold text-espresso shrink-0">{{ it.subtotal | rupiah }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Financial Breakdown + DP History -->
+      <div class="space-y-2 text-xs sm:text-sm">
+        {% if order.discount_amount > 0 %}
+        <div class="flex justify-between text-espresso-muted">
+          <span>Subtotal</span>
+          <span>{{ (order.subtotal_amount or (order.total_amount + order.discount_amount)) | rupiah }}</span>
+        </div>
+        <div class="flex justify-between text-emerald-700 font-semibold">
+          <span>Diskon Promo {% if order.promo_code %}({{ order.promo_code }}){% endif %}</span>
+          <span>-{{ order.discount_amount | rupiah }}</span>
+        </div>
+        {% endif %}
+
+        <div class="flex justify-between font-bold text-espresso text-base pt-1">
+          <span>Total Pesanan</span>
+          <span>{{ order.total_amount | rupiah }}</span>
+        </div>
+
+        <!-- Payment History Box -->
+        <div class="rounded-2xl p-4 border space-y-2 text-xs {% if is_lunas %}bg-emerald-50/70 border-emerald-200{% else %}bg-sky-50/70 border-sky-200{% endif %}">
+          <p class="text-[10px] font-bold uppercase tracking-wider {% if is_lunas %}text-emerald-800{% else %}text-sky-900{% endif %}">
+            Riwayat Pembayaran
+          </p>
+
+          {% if had_dp %}
+          <div class="flex justify-between gap-2 text-espresso">
+            <span>
+              DP 50% {% if is_lunas %}Sebelumnya{% else %}Diterima{% endif %}
+              {% if order.dp_paid_at %}<span class="text-[11px] text-espresso-muted block">{{ order.dp_paid_at | datetime_wib }}</span>{% endif %}
+            </span>
+            <strong class="text-sky-900 shrink-0">{{ dp_amount | rupiah }}</strong>
+          </div>
+          {% endif %}
+
+          {% if is_lunas %}
+            {% if had_dp and pelunasan_amount > 0 %}
+            <div class="flex justify-between gap-2 text-espresso">
+              <span>
+                Pelunasan
+                {% if order.paid_at %}<span class="text-[11px] text-espresso-muted block">{{ order.paid_at | datetime_wib }}</span>{% endif %}
+              </span>
+              <strong class="text-emerald-800 shrink-0">{{ pelunasan_amount | rupiah }}</strong>
+            </div>
+            {% else %}
+            <div class="flex justify-between gap-2 text-espresso">
+              <span>
+                Pembayaran Lunas (100%)
+                {% if order.paid_at %}<span class="text-[11px] text-espresso-muted block">{{ order.paid_at | datetime_wib }}</span>{% endif %}
+              </span>
+              <strong class="text-emerald-800 shrink-0">{{ order.paid_amount | rupiah }}</strong>
+            </div>
+            {% endif %}
+
+            <div class="flex justify-between pt-2 border-t border-emerald-200 font-bold text-sm text-emerald-900">
+              <span>Total Dibayar (LUNAS)</span>
+              <span>{{ order.paid_amount | rupiah }}</span>
+            </div>
+            <div class="flex justify-between text-xs text-emerald-800">
+              <span>Sisa Tagihan</span>
+              <strong>Rp 0</strong>
+            </div>
+          {% else %}
+            <div class="flex justify-between pt-2 border-t border-sky-200 font-bold text-sm text-cinnamon">
+              <span>Sisa Pelunasan (H-1 Pengiriman)</span>
+              <span>{{ order.remaining_amount | rupiah }}</span>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if order.notes %}
+      <div class="rounded-xl bg-beige/70 px-3.5 py-2.5 text-xs text-espresso">
+        <strong>Catatan:</strong> {{ order.notes }}
+      </div>
+      {% endif %}
+
+      <div class="pt-3 border-t border-dashed border-espresso/15 text-center space-y-1 text-[11px] text-espresso-muted">
+        <p class="font-display italic text-cinnamon text-xs">&ldquo;{{ settings.BRAND_TAGLINE }}&rdquo;</p>
+        <p>Struk digital resmi diterbitkan oleh {{ settings.BRAND_NAME }} &middot; Simpan sebagai bukti pembayaran sah.</p>
+      </div>
+    </article>
+
+  </div>
+</div>
+{% endblock %}

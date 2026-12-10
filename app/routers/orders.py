@@ -15,6 +15,7 @@ from app.models import Order
 from app.schemas import GuestOrderCreate
 from app.security import (
     generate_order_code,
+    get_admin_session,
     get_client_ip,
     is_public_rate_limited,
     mask_customer_name,
@@ -261,5 +262,67 @@ def order_detail(
             "wa_checkout_url": build_guest_checkout_wa_url(order, base_url),
             "wa_change_cancel_url": build_guest_change_cancel_wa_url(order),
             "tracking_url": f"{base_url}/order/{order.order_code}",
+            "can_view_receipt": order.payment_status in ("DP_TERKONFIRMASI", "LUNAS"),
+        },
+    )
+
+
+@router.get("/order/{order_code}/struk", response_class=HTMLResponse)
+def order_digital_receipt(
+    order_code: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Printable digital payment receipt (DP 50% proof or Lunas receipt with prior DP history)."""
+    normalized_code = order_code.strip().upper()
+    order = db.execute(
+        select(Order).where(Order.order_code == normalized_code)
+    ).scalar_one_or_none()
+
+    if order is None:
+        return templates.TemplateResponse(
+            request,
+            "order_detail.html",
+            {"order": None, "not_found_code": normalized_code},
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    if order.payment_status not in ("DP_TERKONFIRMASI", "LUNAS"):
+        return RedirectResponse(
+            url=f"/order/{order.order_code}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    is_admin = get_admin_session(request) is not None
+    is_lunas = order.payment_status == "LUNAS"
+
+    # Compute DP & pelunasan history cleanly (with safe fallback for older pre-upgrade DP orders)
+    dp_amount = int(order.dp_paid_amount or 0)
+    if dp_amount == 0:
+        if order.payment_status == "DP_TERKONFIRMASI":
+            dp_amount = int(order.paid_amount)
+        elif is_lunas and order.payment_option == "DP_50":
+            dp_amount = int(order.total_amount // 2)
+
+    had_dp = dp_amount > 0 and (not is_lunas or dp_amount < order.total_amount)
+    pelunasan_amount = max(0, int(order.paid_amount) - dp_amount) if (is_lunas and had_dp) else 0
+
+    return templates.TemplateResponse(
+        request,
+        "order_receipt.html",
+        {
+            "order": order,
+            "is_admin": is_admin,
+            "display_name": order.customer_name if is_admin else mask_customer_name(order.customer_name),
+            "display_phone": order.customer_phone if is_admin else mask_phone_number(order.customer_phone),
+            "display_address": order.delivery_address if is_admin else None,
+            "is_lunas": is_lunas,
+            "had_dp": had_dp,
+            "dp_amount": dp_amount,
+            "pelunasan_amount": pelunasan_amount,
+            "pay_meta": PAYMENT_STATUS_META.get(order.payment_status, PAYMENT_STATUS_META["LUNAS"]),
+            "prod_meta": PRODUCTION_STATUS_META.get(
+                order.production_status, PRODUCTION_STATUS_META["ANTRIAN_BAKING"]
+            ),
         },
     )

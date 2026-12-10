@@ -40,6 +40,10 @@ class Order(Base):
     payment_option: Mapped[str] = mapped_column(String(20), nullable=False)  # 'DP_50' or 'FULL'
     paid_amount: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     remaining_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    dp_paid_amount: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    dp_paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    review_invite_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     payment_status: Mapped[str] = mapped_column(
         String(30), default="MENUNGGU_BAYAR", nullable=False, index=True
     )

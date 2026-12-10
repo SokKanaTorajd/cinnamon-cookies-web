@@ -66,10 +66,23 @@
     <article class="bg-white rounded-2xl p-5 border shadow-warm flex flex-col justify-between gap-4 {% if not rev.is_approved %}border-amber-300 bg-amber-50/20{% else %}border-espresso/10{% endif %}">
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <div class="text-caramel text-base leading-none">
               {% for _ in range(rev.rating) %}&#9733;{% endfor %}{% for _ in range(5 - rev.rating) %}<span class="text-espresso/20">&#9733;</span>{% endfor %}
             </div>
+            {% if rev.is_verified_buyer and rev.order_code %}
+            <a
+              href="/admin?tab=semua&period=all&q={{ rev.order_code }}"
+              class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-300 transition"
+              title="Lihat detail pesanan ini"
+            >
+              <span>&#10003; Pembeli Terverifikasi &middot; {{ rev.order_code }}</span>
+            </a>
+            {% else %}
+            <span class="px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[11px] font-semibold border border-stone-200">
+              Pengunjung Umum (Tanpa Kode Order)
+            </span>
+            {% endif %}
             {% if rev.product_name %}
             <span class="px-2.5 py-0.5 rounded-full bg-beige text-cinnamon text-[11px] font-bold border border-espresso/10">
               {{ rev.product_name }}

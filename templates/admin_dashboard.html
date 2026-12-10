@@ -350,6 +350,7 @@
 <script>
   const ADMIN_PRODUCTS = {{ products_json | tojson }};
   const DEFAULT_CATEGORY = {{ (categories[0].name if categories else 'Kue Kering') | tojson }};
+  const ADMIN_CSRF_TOKEN = {{ csrf_token | tojson }};
 
   function adminDashboardApp() {
     return {
@@ -695,6 +696,25 @@
 
       openCreateReviewModal() {
         this.adminReviewModal.open = true;
+      },
+
+      async sendReviewInvite(orderCode, waUrl, btnState) {
+        if (btnState.inviteSent) return;
+        // Open WhatsApp synchronously within user click event so browser never blocks popup
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+        btnState.inviteSent = true;
+        try {
+          const formData = new FormData();
+          formData.append('csrf_token', ADMIN_CSRF_TOKEN);
+          const res = await fetch('/admin/orders/' + encodeURIComponent(orderCode) + '/send-review-invite', {
+            method: 'POST',
+            body: formData,
+          });
+          if (res.ok) {
+            const data = await res.json();
+            btnState.inviteSentAt = data.sent_at_label || '';
+          }
+        } catch (_) {}
       },
 
       formatRupiah(val) {

@@ -90,10 +90,10 @@ def build_admin_pelunasan_wa_url(order: Order, base_url: str) -> str:
 
 
 def build_admin_update_wa_url(order: Order, base_url: str) -> str:
-    """Build status update WhatsApp message; invites customer to leave a review when Lunas/Selesai."""
+    """Build status update WhatsApp message; invites customer to leave a verified review when Lunas/Selesai."""
     customer_wa = normalize_wa_number(order.customer_phone)
     tracking_link = f"{base_url}/order/{order.order_code}"
-    review_link = f"{base_url}/?tulis_ulasan=1#ulasan"
+    review_link = f"{base_url}/?tulis_ulasan=1&order={order.order_code}#ulasan"
     prod_label = PRODUCTION_STATUS_META.get(order.production_status, {}).get(
         "label", order.production_status
     )

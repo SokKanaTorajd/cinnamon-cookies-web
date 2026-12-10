@@ -18,6 +18,8 @@ class Review(Base):
     __tablename__ = "reviews"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    order_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, index=True)
+    is_verified_buyer: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     reviewer_name: Mapped[str] = mapped_column(String(100), nullable=False)
     reviewer_location: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     product_name: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)

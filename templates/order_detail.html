@@ -253,6 +253,20 @@
             <span class="font-semibold text-espresso">Sisa Tagihan</span>
             <strong class="text-cinnamon text-base">{{ order.remaining_amount | rupiah }}</strong>
           </div>
+          {% if can_view_receipt %}
+          <div class="pt-2">
+            <a
+              id="view-digital-receipt-btn"
+              href="/order/{{ order.order_code }}/struk"
+              class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-bold text-xs shadow-xs transition"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+              <span>{% if order.payment_status == 'LUNAS' %}Lihat &amp; Cetak Struk Lunas{% else %}Lihat &amp; Cetak Bukti DP 50%{% endif %}</span>
+            </a>
+          </div>
+          {% endif %}
         </div>
       </div>
 
@@ -289,7 +303,7 @@
         </div>
         <a
           id="order-write-review-cta"
-          href="/?tulis_ulasan=1#ulasan"
+          href="/?tulis_ulasan=1&amp;order={{ order.order_code }}#ulasan"
           class="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-bold text-xs sm:text-sm shadow-warm transition shrink-0"
         >
           <span>&#9733; Tulis Ulasan Anda</span>
@@ -301,7 +315,7 @@
       <div class="pt-4 border-t border-espresso/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         {% if order.production_status == 'SELESAI' %}
         <a
-          href="/?tulis_ulasan=1#ulasan"
+          href="/?tulis_ulasan=1&amp;order={{ order.order_code }}#ulasan"
           class="font-semibold text-sage hover:text-emerald-800 underline underline-offset-4 transition text-center sm:text-left"
         >
           Bagikan ulasan Anda di sini &#9733;
@@ -309,7 +323,7 @@
         {% elif order.payment_status == 'LUNAS' %}
         <div class="flex flex-wrap items-center gap-3">
           <a
-            href="/?tulis_ulasan=1#ulasan"
+            href="/?tulis_ulasan=1&amp;order={{ order.order_code }}#ulasan"
             class="font-semibold text-sage hover:text-emerald-800 underline underline-offset-4 transition"
           >
             Tulis Ulasan &#9733;

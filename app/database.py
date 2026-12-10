@@ -96,6 +96,14 @@ def _ensure_cancellation_columns() -> None:
             alter_statements.append("ALTER TABLE orders ADD COLUMN promo_code VARCHAR(40)")
         if "discount_amount" not in existing_cols:
             alter_statements.append("ALTER TABLE orders ADD COLUMN discount_amount INTEGER DEFAULT 0 NOT NULL")
+        if "dp_paid_amount" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN dp_paid_amount INTEGER DEFAULT 0 NOT NULL")
+        if "dp_paid_at" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN dp_paid_at TIMESTAMP")
+        if "paid_at" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN paid_at TIMESTAMP")
+        if "review_invite_sent_at" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN review_invite_sent_at TIMESTAMP")
 
     if "products" in table_names:
         prod_cols = {col["name"] for col in inspector.get_columns("products")}
@@ -103,6 +111,13 @@ def _ensure_cancellation_columns() -> None:
             alter_statements.append("ALTER TABLE products ADD COLUMN allergens TEXT")
         if "variants_json" not in prod_cols:
             alter_statements.append("ALTER TABLE products ADD COLUMN variants_json TEXT")
+
+    if "reviews" in table_names:
+        rev_cols = {col["name"] for col in inspector.get_columns("reviews")}
+        if "order_code" not in rev_cols:
+            alter_statements.append("ALTER TABLE reviews ADD COLUMN order_code VARCHAR(20)")
+        if "is_verified_buyer" not in rev_cols:
+            alter_statements.append("ALTER TABLE reviews ADD COLUMN is_verified_buyer BOOLEAN DEFAULT FALSE NOT NULL")
 
     if alter_statements:
         with migration_engine.begin() as conn:

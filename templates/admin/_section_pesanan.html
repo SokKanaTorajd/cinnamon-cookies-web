@@ -322,19 +322,58 @@
         {% endif %}
       {% endif %}
 
+      {% if o.production_status == 'SELESAI' %}
+        {% if o.review_invite_sent_at %}
+        <button
+          type="button"
+          disabled
+          title="Terkirim pada {{ o.review_invite_sent_at | datetime_wib }}"
+          class="px-3.5 py-2.5 rounded-xl bg-stone-200 text-stone-500 border border-stone-300 font-semibold text-xs sm:text-sm cursor-not-allowed"
+        >
+          Ucapan &amp; Link Ulasan Terkirim &#10003;
+        </button>
+        {% else %}
+        <span x-data="{ inviteSent: false, inviteSentAt: '' }" class="inline-block">
+          <button
+            type="button"
+            x-show="!inviteSent"
+            @click='sendReviewInvite({{ o.order_code | tojson }}, {{ card.wa_update_url | tojson }}, $data)'
+            class="px-3.5 py-2.5 rounded-xl bg-sage-light hover:bg-emerald-100 text-sage border border-sage/30 font-bold text-xs sm:text-sm transition"
+          >
+            Kirim Ucapan &amp; Link Ulasan via WA
+          </button>
+          <button
+            type="button"
+            x-show="inviteSent"
+            x-cloak
+            disabled
+            :title="inviteSentAt ? ('Terkirim pada ' + inviteSentAt) : 'Sudah terkirim'"
+            class="px-3.5 py-2.5 rounded-xl bg-stone-200 text-stone-500 border border-stone-300 font-semibold text-xs sm:text-sm cursor-not-allowed"
+          >
+            Ucapan &amp; Link Ulasan Terkirim &#10003;
+          </button>
+        </span>
+        {% endif %}
+      {% else %}
       <a
         href="{{ card.wa_update_url }}"
         target="_blank"
         rel="noopener noreferrer"
-        class="px-3.5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm border transition
-          {% if o.production_status == 'SELESAI' %}
-            bg-sage-light hover:bg-emerald-100 text-sage border-sage/30 font-bold
-          {% else %}
-            bg-beige hover:bg-caramel/30 text-espresso border-espresso/15
-          {% endif %}"
+        class="px-3.5 py-2.5 rounded-xl bg-beige hover:bg-caramel/30 text-espresso font-semibold text-xs sm:text-sm border border-espresso/15 transition"
       >
-        {% if o.production_status == 'SELESAI' %}Kirim Ucapan &amp; Link Ulasan via WA{% else %}Kirim Update via WA{% endif %}
+        Kirim Update via WA
       </a>
+      {% endif %}
+
+      {% if o.payment_status in ('DP_TERKONFIRMASI', 'LUNAS') %}
+      <a
+        href="/order/{{ o.order_code }}/struk"
+        target="_blank"
+        class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-beige text-cinnamon font-bold text-xs sm:text-sm border border-cinnamon/25 transition"
+      >
+        {% if o.payment_status == 'LUNAS' %}Struk Lunas{% else %}Struk DP{% endif %}
+      </a>
+      {% endif %}
 
       {% if o.production_status != 'SELESAI' %}
       <button
