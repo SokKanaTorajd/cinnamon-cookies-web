@@ -1,0 +1,89 @@
+<!-- Period / Date Range Filter (Default: 30 Hari Terakhir) -->
+{% include "admin/_date_filter.html" %}
+
+<section class="space-y-4">
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wider text-cinnamon">Rekaman Sistem &amp; Jejak Audit</p>
+      <h2 class="font-display font-bold text-2xl text-espresso">Log Aktivitas &amp; Error ({{ pagination.total_items if pagination else audit_logs | length }})</h2>
+      <p class="text-xs text-espresso-muted mt-0.5">
+        Merekam pesanan masuk, perubahan status produksi, login/ganti PIN, aksi CMS, dan error server secara otomatis untuk mempermudah pelacakan masalah.
+      </p>
+    </div>
+
+    <!-- Filter by Level, Category & Search -->
+    <form action="/admin" method="get" class="flex flex-wrap items-center gap-2 text-xs">
+      <input type="hidden" name="section" value="logs">
+      {% if date_filter.period != '30d' %}<input type="hidden" name="period" value="{{ date_filter.period }}">{% endif %}
+      {% if date_filter.period == 'custom' %}
+      <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+      <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+      {% endif %}
+
+      <select name="log_level" onchange="this.form.submit()" class="rounded-xl border border-espresso/20 bg-white px-3 py-2 text-xs font-bold text-espresso">
+        <option value="all" {% if active_log_level == 'all' %}selected{% endif %}>Semua Level</option>
+        <option value="INFO" {% if active_log_level == 'INFO' %}selected{% endif %}>Info</option>
+        <option value="WARNING" {% if active_log_level == 'WARNING' %}selected{% endif %}>Peringatan</option>
+        <option value="ERROR" {% if active_log_level == 'ERROR' %}selected{% endif %}>Error</option>
+      </select>
+
+      <select name="log_category" onchange="this.form.submit()" class="rounded-xl border border-espresso/20 bg-white px-3 py-2 text-xs font-bold text-espresso">
+        <option value="all" {% if active_log_category == 'all' %}selected{% endif %}>Semua Modul</option>
+        {% for cat in audit_categories %}
+        <option value="{{ cat }}" {% if active_log_category == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+
+      <input
+        type="search"
+        name="q"
+        value="{{ search_query }}"
+        placeholder="Cari kode / pesan..."
+        class="w-44 sm:w-52 rounded-xl border border-espresso/15 bg-white px-3 py-2 text-xs focus:outline-none focus:border-cinnamon"
+      >
+      <button type="submit" class="px-3.5 py-2 rounded-xl bg-espresso text-cream text-xs font-bold hover:bg-cinnamon transition">Cari</button>
+    </form>
+  </div>
+
+  <!-- Top Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+
+  {% if not audit_logs %}
+  <div class="bg-white rounded-2xl p-10 border border-espresso/10 text-center space-y-2">
+    <p class="font-display font-bold text-xl text-espresso">Belum ada log aktivitas di filter ini</p>
+    <p class="text-sm text-espresso-muted">Setiap aktivitas pesanan, login, perubahan CMS, atau error sistem akan tercatat otomatis di sini.</p>
+  </div>
+  {% else %}
+  <div class="bg-white rounded-2xl border border-espresso/10 shadow-warm overflow-hidden">
+    <div class="divide-y divide-espresso/10">
+      {% for log in audit_logs %}
+      {% set lmeta = audit_level_meta.get(log.level, audit_level_meta['INFO']) %}
+      <div class="p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 {% if log.level == 'ERROR' %}bg-red-50/40{% elif log.level == 'WARNING' %}bg-amber-50/25{% endif %}">
+        <div class="space-y-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-2 text-[11px]">
+            <span class="px-2 py-0.5 rounded-full font-bold border {{ lmeta.badge }}">{{ lmeta.label }}</span>
+            <span class="px-2 py-0.5 rounded-md bg-beige text-cinnamon font-bold">{{ log.category }}</span>
+            <span class="font-mono font-bold text-espresso">{{ log.action }}</span>
+            {% if log.entity_ref %}
+            <span class="px-2 py-0.5 rounded-md bg-cream border border-espresso/10 font-mono text-espresso">{{ log.entity_ref }}</span>
+            {% endif %}
+          </div>
+          <p class="text-xs sm:text-sm text-espresso leading-relaxed break-words">{{ log.message }}</p>
+          <p class="text-[11px] text-espresso-muted">
+            Oleh: <strong class="text-espresso">{{ log.actor }}</strong>
+            {% if log.ip_address %} &middot; IP: <span class="font-mono">{{ log.ip_address }}</span>{% endif %}
+            {% if log.duration_ms is not none %} &middot; {{ log.duration_ms }} ms{% endif %}
+          </p>
+        </div>
+        <span class="text-[11px] font-semibold text-espresso-muted shrink-0 whitespace-nowrap">
+          {{ log.created_at | datetime_wib }}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Bottom Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+</section>

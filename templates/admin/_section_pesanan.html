@@ -331,6 +331,7 @@
         Kirim Update via WA
       </a>
 
+      {% if o.production_status != 'SELESAI' %}
       <button
         type="button"
         @click='openEditOrderModal({{ {"order_code": o.order_code, "customer_name": o.customer_name, "delivery_date": o.delivery_date.isoformat(), "delivery_method": o.delivery_method, "delivery_address": o.delivery_address, "notes": o.notes or ""} | tojson }})'
@@ -338,6 +339,7 @@
       >
         Edit Order
       </button>
+      {% endif %}
 
       <a
         href="/admin/orders/{{ o.order_code }}/packing-slip"
@@ -347,6 +349,7 @@
         Slip Packing
       </a>
 
+      {% if o.production_status != 'SELESAI' %}
       <button
         type="button"
         @click='openCancelModal({{ {"order_code": o.order_code, "customer_name": o.customer_name, "paid_amount": o.paid_amount, "over_24h": card.over_24h} | tojson }})'
@@ -354,6 +357,7 @@
       >
         Batalkan Pesanan
       </button>
+      {% endif %}
     </div>
     {% endif %}
 

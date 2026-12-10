@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import ORDER_CHANNELS, Customer, Order, utcnow_naive
 from app.schemas import clean_phone_number
-from app.security import verify_csrf_token
+from app.security import get_client_ip, verify_csrf_token
+from app.services.audit_service import record_audit_log
 from app.utils import normalize_wa_number
 from app.web import admin_redirect, require_admin_session
 
@@ -71,6 +72,10 @@ def admin_create_customer(
         if normalize_wa_number(o.customer_phone) == phone_norm:
             o.customer_id = customer.id
 
+    record_audit_log(
+        db, category="CUSTOMER", action="CUSTOMER_CREATED", entity_ref=clean_name,
+        message=f"Pelanggan manual '{clean_name}' ({clean_phone}) ditambahkan.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="pelanggan", msg="customer_created")
 
@@ -119,6 +124,10 @@ def admin_update_customer(
     customer.address = address.strip()[:500] or None
     customer.notes = notes.strip()[:500] or None
     customer.updated_at = utcnow_naive()
+    record_audit_log(
+        db, category="CUSTOMER", action="CUSTOMER_UPDATED", entity_ref=f"customer#{customer.id}",
+        message=f"Data pelanggan '{clean_name}' diperbarui.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="pelanggan", msg="customer_updated")
 
@@ -145,6 +154,11 @@ def admin_delete_customer(
     for o in linked_orders:
         o.customer_id = None
 
+    cust_name = customer.name
     db.delete(customer)
+    record_audit_log(
+        db, category="CUSTOMER", action="CUSTOMER_DELETED", level="WARNING", entity_ref=cust_name,
+        message=f"Data pelanggan '{cust_name}' dihapus (riwayat order tetap tersimpan).", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="pelanggan", msg="customer_deleted")

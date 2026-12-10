@@ -23,11 +23,12 @@ from app.models import (
 )
 from app.schemas import PromoValidateRequest, PublicReviewCreate, today_wib
 from app.security import (
-    get_app_setting,
+    get_all_app_settings,
     get_client_ip,
     is_public_rate_limited,
     record_public_rate_limit_event,
 )
+from app.services.audit_service import record_audit_log
 from app.services.order_service import compute_authoritative_line_items
 from app.services.promo_service import evaluate_promo, format_promo_benefit, get_storefront_promos
 from app.services.schedule_service import get_full_po_dates, get_po_schedule_config
@@ -101,9 +102,11 @@ def storefront(request: Request, db: Session = Depends(get_db)):
         for p in active_promos
     ]
 
-    po_banner_text = get_app_setting(db, "po_banner_text", settings.PO_BANNER_TEXT)
-    po_schedule = get_po_schedule_config(db)
-    full_po_dates = get_full_po_dates(db)
+    smap = get_all_app_settings(db)
+    banner_row = smap.get("po_banner_text")
+    po_banner_text = banner_row.value if banner_row is not None else settings.PO_BANNER_TEXT
+    po_schedule = get_po_schedule_config(db, settings_map=smap)
+    full_po_dates = get_full_po_dates(db) if po_schedule["daily_po_limit"] > 0 else []
     today = today_wib()
 
     return templates.TemplateResponse(
@@ -169,6 +172,15 @@ def submit_public_review(
     )
     db.add(review)
     record_public_rate_limit_event(db, scope="public_review", ip_address=client_ip)
+    record_audit_log(
+        db,
+        category="REVIEW",
+        action="REVIEW_SUBMITTED",
+        actor="Guest",
+        entity_ref=payload.reviewer_name,
+        message=f"Ulasan baru ({payload.rating}★) dari {payload.reviewer_name} menunggu persetujuan Admin.",
+        ip_address=client_ip,
+    )
     db.commit()
     db.refresh(review)
 

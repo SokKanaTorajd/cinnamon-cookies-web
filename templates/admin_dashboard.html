@@ -10,6 +10,7 @@
   'promo': 'Promo & Diskon',
   'pelanggan': 'Data Pelanggan & Riwayat',
   'ulasan': 'Moderasi Ulasan Pelanggan',
+  'logs': 'Log Aktivitas & Error Sistem',
   'pengaturan': 'Pengaturan Admin & Toko',
 } %}
 {% set csv_params = '?period=' ~ date_filter.period ~ (('&date_from=' ~ date_filter.date_from_iso ~ '&date_to=' ~ date_filter.date_to_iso) if date_filter.period == 'custom' else '') %}
@@ -184,7 +185,25 @@
         {% endif %}
       </a>
 
-      <!-- 6. Pengaturan -->
+      <!-- 6. Log Aktivitas & Error -->
+      <a
+        href="/admin?section=logs"
+        title="Log Aktivitas & Error"
+        :class="sidebarCollapsed ? 'lg:justify-center lg:px-2' : 'px-3'"
+        class="flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold transition relative
+          {% if active_section == 'logs' %}bg-caramel text-espresso font-bold shadow-xs{% else %}text-cream/85 hover:bg-cream/10 hover:text-cream{% endif %}"
+      >
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" x-cloak class="flex-1 truncate">Log Aktivitas</span>
+        {% if section_counts.logs_errors > 0 %}
+        <span x-show="!sidebarCollapsed" x-cloak class="px-2 py-0.5 rounded-full text-[11px] bg-red-500 text-white font-bold">{{ section_counts.logs_errors }} err</span>
+        <span x-show="sidebarCollapsed" x-cloak class="hidden lg:block absolute top-1.5 right-2.5 w-2.5 h-2.5 rounded-full bg-red-500"></span>
+        {% endif %}
+      </a>
+
+      <!-- 7. Pengaturan -->
       <a
         href="/admin?section=pengaturan"
         title="Pengaturan Admin & PIN"
@@ -312,6 +331,8 @@
         {% include "admin/_section_pelanggan.html" %}
       {% elif active_section == 'ulasan' %}
         {% include "admin/_section_ulasan.html" %}
+      {% elif active_section == 'logs' %}
+        {% include "admin/_section_logs.html" %}
       {% elif active_section == 'pengaturan' %}
         {% include "admin/_section_pengaturan.html" %}
       {% endif %}

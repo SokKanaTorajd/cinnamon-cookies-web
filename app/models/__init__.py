@@ -1,5 +1,6 @@
 """Modular ORM models package — re-exports every domain model for metadata discovery & clean imports."""
 
+from app.models.audit import AuditLog
 from app.models.auth import LoginAttempt, RateLimitEvent
 from app.models.catalog import Category, MediaAsset, Product
 from app.models.constants import (
@@ -19,6 +20,7 @@ from app.models.setting import AppSetting
 
 __all__ = [
     "AppSetting",
+    "AuditLog",
     "Category",
     "Customer",
     "DELIVERY_METHODS",

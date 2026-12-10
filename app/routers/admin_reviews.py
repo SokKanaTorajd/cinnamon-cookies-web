@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Review, utcnow_naive
-from app.security import verify_csrf_token
+from app.security import get_client_ip, verify_csrf_token
+from app.services.audit_service import record_audit_log
 from app.web import admin_redirect, require_admin_session
 
 router = APIRouter(tags=["admin-reviews"])
@@ -81,6 +82,10 @@ def admin_approve_review(
 
     review.is_approved = True
     review.approved_at = utcnow_naive()
+    record_audit_log(
+        db, category="REVIEW", action="REVIEW_APPROVED", entity_ref=f"review#{review.id}",
+        message=f"Ulasan dari '{review.reviewer_name}' disetujui & ditampilkan di web.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="ulasan", review_filter=return_filter, msg="review_approved")
 
@@ -105,6 +110,10 @@ def admin_unapprove_review(
         return admin_redirect(section="ulasan", review_filter=return_filter, msg="invalid_action")
 
     review.is_approved = False
+    record_audit_log(
+        db, category="REVIEW", action="REVIEW_HIDDEN", level="WARNING", entity_ref=f"review#{review.id}",
+        message=f"Ulasan dari '{review.reviewer_name}' disembunyikan dari web.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="ulasan", review_filter=return_filter, msg="review_hidden")
 
@@ -128,6 +137,11 @@ def admin_delete_review(
     if review is None:
         return admin_redirect(section="ulasan", review_filter=return_filter, msg="invalid_action")
 
+    rev_name = review.reviewer_name
     db.delete(review)
+    record_audit_log(
+        db, category="REVIEW", action="REVIEW_DELETED", level="WARNING", entity_ref=f"review#{review_id}",
+        message=f"Ulasan dari '{rev_name}' dihapus permanen.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="ulasan", review_filter=return_filter, msg="review_deleted")

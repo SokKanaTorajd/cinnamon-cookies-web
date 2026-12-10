@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Category, Product
-from app.security import verify_csrf_token
+from app.security import get_client_ip, verify_csrf_token
+from app.services.audit_service import record_audit_log
 from app.services.media_service import cleanup_unused_media_asset, save_uploaded_image
 from app.utils import is_safe_image_url, serialize_product_variants
 from app.web import admin_redirect, require_admin_session
@@ -45,6 +46,10 @@ def admin_create_category(
 
     max_sort = db.execute(select(func.coalesce(func.max(Category.sort_order), 0))).scalar_one()
     db.add(Category(name=clean_name, sort_order=int(max_sort) + 1))
+    record_audit_log(
+        db, category="CATALOG", action="CATEGORY_CREATED", entity_ref=clean_name,
+        message=f"Kategori baru '{clean_name}' ditambahkan.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="katalog", msg="category_created")
 
@@ -86,6 +91,10 @@ def admin_rename_category(
     linked_products = db.execute(select(Product).where(Product.category == old_name)).scalars().all()
     for p in linked_products:
         p.category = clean_name
+    record_audit_log(
+        db, category="CATALOG", action="CATEGORY_RENAMED", entity_ref=clean_name,
+        message=f"Kategori '{old_name}' diubah menjadi '{clean_name}'.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="katalog", msg="category_renamed")
 
@@ -114,7 +123,12 @@ def admin_delete_category(
     if int(in_use) > 0:
         return admin_redirect(section="katalog", msg="category_in_use")
 
+    cat_name = cat.name
     db.delete(cat)
+    record_audit_log(
+        db, category="CATALOG", action="CATEGORY_DELETED", level="WARNING", entity_ref=cat_name,
+        message=f"Kategori '{cat_name}' dihapus.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="katalog", msg="category_deleted")
 
@@ -192,6 +206,11 @@ async def admin_create_product(
         is_available=(is_available in ("1", "true", "on", "yes")),
     )
     db.add(product)
+    record_audit_log(
+        db, category="CATALOG", action="PRODUCT_CREATED", entity_ref=clean_name,
+        message=f"Produk baru '{clean_name}' ({clean_cat}, Rp {int(price):,}) ditambahkan.".replace(",", "."),
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="katalog", msg="product_created")
 
@@ -271,6 +290,11 @@ async def admin_update_product(
     if old_image_url != product.image_url:
         cleanup_unused_media_asset(db, old_image_url, exclude_product_id=product.id)
 
+    record_audit_log(
+        db, category="CATALOG", action="PRODUCT_UPDATED", entity_ref=f"product#{product.id}",
+        message=f"Produk '{clean_name}' diperbarui (harga Rp {int(price):,}).".replace(",", "."),
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="katalog", msg="product_updated")
 
@@ -294,6 +318,13 @@ def admin_toggle_product(
         return admin_redirect(section="katalog", msg="invalid_action")
 
     product.is_available = not product.is_available
+    record_audit_log(
+        db, category="CATALOG", action="PRODUCT_TOGGLED",
+        level="INFO" if product.is_available else "WARNING",
+        entity_ref=f"product#{product.id}",
+        message=f"Produk '{product.name}' diubah menjadi {'Tersedia' if product.is_available else 'Nonaktif'}.",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="katalog", msg="product_toggled")
 
@@ -318,8 +349,15 @@ def admin_delete_product(
 
     old_image_url = product.image_url
     product_id_val = product.id
+    prod_name = product.name
     db.delete(product)
     db.flush()
     cleanup_unused_media_asset(db, old_image_url, exclude_product_id=product_id_val)
+    record_audit_log(
+        db, category="CATALOG", action="PRODUCT_DELETED", level="WARNING",
+        entity_ref=f"product#{product_id_val}",
+        message=f"Produk '{prod_name}' dihapus dari katalog.",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="katalog", msg="product_deleted")

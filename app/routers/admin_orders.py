@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import DELIVERY_METHODS, ORDER_CHANNELS, Order, utcnow_naive
 from app.schemas import clean_phone_number, today_wib
-from app.security import generate_order_code, sanitize_csv_cell, verify_csrf_token
+from app.security import generate_order_code, get_client_ip, sanitize_csv_cell, verify_csrf_token
+from app.services.audit_service import record_audit_log
 from app.services.date_filter import resolve_date_filter
 from app.services.order_service import compute_authoritative_items
 from app.services.promo_service import claim_promo_usage_atomic, evaluate_promo, release_promo_usage
@@ -73,6 +74,14 @@ def admin_confirm_payment(
     if order.production_status == "MENUNGGU_KONFIRMASI":
         order.production_status = "ANTRIAN_BAKING"
 
+    record_audit_log(
+        db,
+        category="ORDER",
+        action="PAYMENT_CONFIRMED",
+        entity_ref=order.order_code,
+        message=f"Konfirmasi pembayaran {confirm_type} untuk {order.order_code} ({order.customer_name}); masuk Antrean Baking.",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(
         tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="payment_confirmed"
@@ -118,7 +127,16 @@ def admin_update_stage(
             tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
         )
 
+    old_status = order.production_status
     order.production_status = next_status
+    record_audit_log(
+        db,
+        category="ORDER",
+        action="STAGE_UPDATED",
+        entity_ref=order.order_code,
+        message=f"Status produksi {order.order_code} diubah dari {old_status} ke {next_status}.",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(
         tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="stage_updated"
@@ -159,6 +177,14 @@ def admin_mark_paid(
     if order.production_status == "MENUNGGU_KONFIRMASI":
         order.production_status = "ANTRIAN_BAKING"
 
+    record_audit_log(
+        db,
+        category="ORDER",
+        action="MARKED_PAID",
+        entity_ref=order.order_code,
+        message=f"Pesanan {order.order_code} ({order.customer_name}) ditandai LUNAS.",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(
         tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="marked_paid"
@@ -191,7 +217,7 @@ def admin_cancel_order(
     order = db.execute(
         select(Order).where(Order.order_code == order_code.strip().upper())
     ).scalar_one_or_none()
-    if order is None or order.production_status == "DIBATALKAN":
+    if order is None or order.production_status in ("DIBATALKAN", "SELESAI"):
         return admin_redirect(
             tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
         )
@@ -238,6 +264,15 @@ def admin_cancel_order(
     order.cancel_reason = reason_clean
     order.cancelled_at = utcnow_naive()
 
+    record_audit_log(
+        db,
+        category="ORDER",
+        action="ORDER_CANCELLED",
+        level="WARNING",
+        entity_ref=order.order_code,
+        message=f"Pesanan {order.order_code} dibatalkan (status dana: {order.payment_status}, alasan: {reason_clean}).",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(
         tab="dibatalkan", period=period, date_from=date_from, date_to=date_to, msg="order_cancelled"
@@ -364,6 +399,14 @@ def admin_create_manual_order(
         items=order_items,
     )
     db.add(order)
+    record_audit_log(
+        db,
+        category="ORDER",
+        action="MANUAL_ORDER_CREATED",
+        entity_ref=order.order_code,
+        message=f"Order manual {order.order_code} ({channel}) untuk {name_clean} dicatat.",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(tab="semua", msg="manual_created")
 
@@ -395,7 +438,7 @@ def admin_edit_order(
     order = db.execute(
         select(Order).where(Order.order_code == order_code.strip().upper())
     ).scalar_one_or_none()
-    if order is None or order.production_status == "DIBATALKAN":
+    if order is None or order.production_status in ("DIBATALKAN", "SELESAI"):
         return admin_redirect(
             tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
         )
@@ -424,6 +467,14 @@ def admin_edit_order(
     order.delivery_method = delivery_method
     order.delivery_address = addr_clean
     order.notes = notes.strip()[:500] or None
+    record_audit_log(
+        db,
+        category="ORDER",
+        action="ORDER_EDITED",
+        entity_ref=order.order_code,
+        message=f"Detail pengiriman/catatan order {order.order_code} diperbarui (jadwal {parsed_date.isoformat()}, {delivery_method}).",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(
         tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="order_updated"

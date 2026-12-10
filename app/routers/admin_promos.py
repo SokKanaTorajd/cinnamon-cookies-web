@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Promo, utcnow_naive
-from app.security import verify_csrf_token
+from app.security import get_client_ip, verify_csrf_token
+from app.services.audit_service import record_audit_log
 from app.services.promo_service import normalize_promo_code
 from app.web import admin_redirect, require_admin_session
 
@@ -104,6 +105,10 @@ def admin_create_promo(
         created_at=utcnow_naive(),
     )
     db.add(promo)
+    record_audit_log(
+        db, category="PROMO", action="PROMO_CREATED", entity_ref=norm_code,
+        message=f"Kode promo '{norm_code}' ({clean_title}) dibuat.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="promo", msg="promo_created")
 
@@ -174,6 +179,10 @@ def admin_update_promo(
     promo.ends_at = parsed_end
     promo.is_active = is_active in ("1", "true", "on", "yes")
     promo.show_in_storefront = show_in_storefront in ("1", "true", "on", "yes")
+    record_audit_log(
+        db, category="PROMO", action="PROMO_UPDATED", entity_ref=norm_code,
+        message=f"Kode promo '{norm_code}' diperbarui.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="promo", msg="promo_updated")
 
@@ -197,6 +206,13 @@ def admin_toggle_promo(
         return admin_redirect(section="promo", msg="invalid_action")
 
     promo.is_active = not promo.is_active
+    record_audit_log(
+        db, category="PROMO", action="PROMO_TOGGLED",
+        level="INFO" if promo.is_active else "WARNING",
+        entity_ref=promo.code,
+        message=f"Promo '{promo.code}' {'diaktifkan' if promo.is_active else 'dinonaktifkan'}.",
+        ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="promo", msg="promo_toggled")
 
@@ -219,6 +235,11 @@ def admin_delete_promo(
     if promo is None:
         return admin_redirect(section="promo", msg="invalid_action")
 
+    promo_code_val = promo.code
     db.delete(promo)
+    record_audit_log(
+        db, category="PROMO", action="PROMO_DELETED", level="WARNING", entity_ref=promo_code_val,
+        message=f"Promo '{promo_code_val}' dihapus permanen.", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="promo", msg="promo_deleted")

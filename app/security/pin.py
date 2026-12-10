@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
-from typing import Optional
+from typing import Dict, Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -49,6 +49,12 @@ def get_app_setting(db: Session, key: str, default: Optional[str] = None) -> Opt
     """Read a runtime setting from app_settings table."""
     row = db.execute(select(AppSetting).where(AppSetting.key == key)).scalar_one_or_none()
     return row.value if row is not None else default
+
+
+def get_all_app_settings(db: Session) -> Dict[str, AppSetting]:
+    """Fetch all runtime settings in 1 single lightweight SQL query."""
+    rows = db.execute(select(AppSetting)).scalars().all()
+    return {row.key: row for row in rows}
 
 
 def set_app_setting(db: Session, key: str, value: str) -> AppSetting:

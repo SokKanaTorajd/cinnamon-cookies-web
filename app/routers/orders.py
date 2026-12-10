@@ -21,6 +21,7 @@ from app.security import (
     mask_phone_number,
     record_public_rate_limit_event,
 )
+from app.services.audit_service import record_audit_log
 from app.services.order_service import compute_authoritative_line_items
 from app.services.promo_service import claim_promo_usage_atomic, evaluate_promo
 from app.services.schedule_service import check_delivery_date_availability
@@ -135,6 +136,20 @@ def create_guest_order(
     )
     db.add(order)
     record_public_rate_limit_event(db, scope="public_order", ip_address=client_ip)
+    record_audit_log(
+        db,
+        category="ORDER",
+        action="ORDER_CREATED",
+        actor="Guest",
+        entity_ref=order.order_code,
+        message=(
+            f"Pesanan baru {order.order_code} dari {order.customer_name} "
+            f"(Total Rp {order.total_amount:,}, opsi {order.payment_option}"
+            + (f", promo {order.promo_code}" if order.promo_code else "")
+            + ")."
+        ).replace(",", "."),
+        ip_address=client_ip,
+    )
     db.commit()
     db.refresh(order)
 

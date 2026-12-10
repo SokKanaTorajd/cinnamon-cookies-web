@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+import secrets
 
 from fastapi import Request
 from sqlalchemy import delete, func, select
@@ -73,8 +74,9 @@ def is_public_rate_limited(
 
 
 def record_public_rate_limit_event(db: Session, *, scope: str, ip_address: str) -> None:
-    """Record a public write event and prune stale rate-limit records older than 24 hours."""
+    """Record a public write event and occasionally prune stale records (>24h) without extra RTT."""
     db.add(RateLimitEvent(scope=scope, ip_address=ip_address, created_at=utcnow_naive()))
-    stale_cutoff = utcnow_naive() - timedelta(hours=24)
-    db.execute(delete(RateLimitEvent).where(RateLimitEvent.created_at < stale_cutoff))
+    if secrets.randbelow(20) == 0:
+        stale_cutoff = utcnow_naive() - timedelta(hours=24)
+        db.execute(delete(RateLimitEvent).where(RateLimitEvent.created_at < stale_cutoff))
     db.flush()

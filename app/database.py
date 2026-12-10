@@ -18,8 +18,8 @@ class Base(DeclarativeBase):
     """SQLAlchemy declarative base for all ORM models."""
 
 
-def _build_engine(url: str):
-    """Create a Vercel Serverless-safe SQLAlchemy engine (NullPool for Neon PostgreSQL)."""
+def _build_engine(url: str, *, use_pool: bool = False):
+    """Create a SQLAlchemy engine: warm small QueuePool for Neon PgBouncer runtime, NullPool for DDL/SQLite."""
     if url.startswith("sqlite"):
         return create_engine(
             url,
@@ -33,6 +33,18 @@ def _build_engine(url: str):
     if "sslmode=" not in url:
         connect_args["sslmode"] = "require"
 
+    if use_pool:
+        # Warm small pool for Neon PgBouncer (-pooler) eliminates repeated TLS/TCP handshakes per request
+        return create_engine(
+            url,
+            pool_size=2,
+            max_overflow=3,
+            pool_recycle=180,
+            pool_pre_ping=True,
+            connect_args=connect_args,
+            future=True,
+        )
+
     return create_engine(
         url,
         poolclass=NullPool,
@@ -43,12 +55,12 @@ def _build_engine(url: str):
 
 
 # Pooled engine for serverless request traffic (Neon PgBouncer -pooler)
-engine = _build_engine(settings.DATABASE_URL)
+engine = _build_engine(settings.DATABASE_URL, use_pool=True)
 # Direct/unpooled engine for DDL & schema migrations per Neon best practices
 migration_engine = (
-    _build_engine(settings.DATABASE_URL_UNPOOLED)
+    _build_engine(settings.DATABASE_URL_UNPOOLED, use_pool=False)
     if settings.DATABASE_URL_UNPOOLED != settings.DATABASE_URL
-    else engine
+    else _build_engine(settings.DATABASE_URL, use_pool=False)
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 

@@ -18,6 +18,7 @@ from app.security import (
     verify_admin_pin,
     verify_csrf_token,
 )
+from app.services.audit_service import record_audit_log
 from app.web import admin_redirect, require_admin_session, templates
 
 router = APIRouter(tags=["admin-auth"])
@@ -61,6 +62,20 @@ def admin_login_submit(
     if not verify_admin_pin(pin, db=db):
         record_failed_login(db, client_ip)
         limited_now, remaining = is_login_rate_limited(db, client_ip)
+        record_audit_log(
+            db,
+            category="AUTH",
+            action="ADMIN_LOGIN_LOCKED" if limited_now else "ADMIN_LOGIN_FAILED",
+            actor="Anonymous",
+            level="WARNING",
+            message=(
+                f"Login Admin gagal (IP terkunci {settings.LOGIN_WINDOW_MINUTES} menit)."
+                if limited_now
+                else f"Percobaan PIN Admin salah (sisa percobaan: {remaining})."
+            ),
+            ip_address=client_ip,
+        )
+        db.commit()
         if limited_now:
             msg = (
                 f"PIN salah. Akun terkunci sementara selama {settings.LOGIN_WINDOW_MINUTES} menit "
@@ -78,6 +93,15 @@ def admin_login_submit(
         )
 
     clear_failed_logins(db, client_ip)
+    record_audit_log(
+        db,
+        category="AUTH",
+        action="ADMIN_LOGIN_OK",
+        actor="Admin",
+        message="Admin berhasil masuk ke Dashboard.",
+        ip_address=client_ip,
+    )
+    db.commit()
     signed_cookie, _ = create_admin_session_token()
     response = RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -22,7 +24,14 @@ from app.routers import (
     orders,
     storefront,
 )
-from app.security import SecurityHeadersMiddleware
+from app.security import SecurityHeadersMiddleware, get_client_ip
+from app.services.audit_service import record_system_error
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+perf_logger = logging.getLogger("cinnamon.perf")
 
 
 @asynccontextmanager
@@ -45,11 +54,35 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.middleware("http")
-async def ensure_initialized_middleware(request: Request, call_next):
-    """Guarantee serverless cold starts initialize tables/seed before handling requests."""
+async def observability_and_init_middleware(request: Request, call_next):
+    """Ensure DB init on serverless cold start, track response latency, and log unhandled errors."""
+    start = time.perf_counter()
     if not request.url.path.startswith("/static"):
         init_db()
-    return await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        elapsed_ms = int((time.perf_counter() - start) * 1000)
+        record_system_error(
+            method=request.method,
+            path=request.url.path,
+            ip_address=get_client_ip(request),
+            exc=exc,
+            duration_ms=elapsed_ms,
+        )
+        raise
+
+    elapsed_ms = int((time.perf_counter() - start) * 1000)
+    response.headers["X-Response-Time-Ms"] = str(elapsed_ms)
+    if elapsed_ms >= 1000 and not request.url.path.startswith("/static"):
+        perf_logger.warning(
+            "Slow request: %s %s took %dms (status=%s)",
+            request.method,
+            request.url.path,
+            elapsed_ms,
+            response.status_code,
+        )
+    return response
 
 
 # Mount static assets

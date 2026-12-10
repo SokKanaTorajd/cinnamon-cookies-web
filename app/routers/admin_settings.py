@@ -7,7 +7,8 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.security import set_admin_pin, set_app_setting, verify_admin_pin, verify_csrf_token
+from app.security import get_client_ip, set_admin_pin, set_app_setting, verify_admin_pin, verify_csrf_token
+from app.services.audit_service import record_audit_log
 from app.services.schedule_service import save_po_schedule_config
 from app.web import admin_redirect, require_admin_session
 
@@ -39,6 +40,10 @@ def admin_change_pin(
         return admin_redirect(section="pengaturan", msg="pin_mismatch")
 
     set_admin_pin(db, clean_new)
+    record_audit_log(
+        db, category="SETTINGS", action="PIN_CHANGED", level="WARNING",
+        message="PIN Login Admin berhasil diganti (tersimpan terenkripsi PBKDF2).", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="pengaturan", msg="pin_updated")
 
@@ -62,6 +67,10 @@ def admin_update_store_settings(
         return admin_redirect(section="pengaturan", msg="invalid_action")
 
     set_app_setting(db, "po_banner_text", clean_banner)
+    record_audit_log(
+        db, category="SETTINGS", action="BANNER_UPDATED",
+        message=f"Teks banner PO diperbarui menjadi: {clean_banner[:120]}", ip_address=get_client_ip(request),
+    )
     db.commit()
     return admin_redirect(section="pengaturan", msg="settings_updated")
 
@@ -84,10 +93,15 @@ def admin_update_po_schedule(
     if daily_po_limit < 0 or daily_po_limit > 500:
         return admin_redirect(section="pengaturan", msg="invalid_action")
 
-    save_po_schedule_config(
+    cfg = save_po_schedule_config(
         db,
         daily_po_limit=daily_po_limit,
         blackout_dates_raw=blackout_dates,
+    )
+    record_audit_log(
+        db, category="SETTINGS", action="PO_SCHEDULE_UPDATED",
+        message=f"Kuota PO harian diatur ke {cfg['daily_po_limit']} order/hari; hari libur: {cfg['blackout_dates_text'] or '-'}.",
+        ip_address=get_client_ip(request),
     )
     db.commit()
     return admin_redirect(section="pengaturan", msg="schedule_updated")

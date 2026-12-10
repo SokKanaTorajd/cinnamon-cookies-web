@@ -1,4 +1,4 @@
-"""Admin Dashboard controller: dispatches section queries with 30-day default filter & pagination."""
+"""Admin Dashboard controller: high-speed batched SQL queries, 30-day filter, pagination & Audit Logs."""
 
 from __future__ import annotations
 
@@ -8,23 +8,25 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import desc, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, noload, selectinload
 
 from app.config import settings
 from app.database import get_db
 from app.models import (
     DELIVERY_METHODS,
     ORDER_CHANNELS,
-    AppSetting,
+    AuditLog,
     Category,
     Customer,
     Order,
     Product,
     Promo,
     Review,
+    utcnow_naive,
 )
 from app.schemas import today_wib
-from app.security import ADMIN_PIN_SETTING_KEY, get_app_setting
+from app.security import ADMIN_PIN_SETTING_KEY, get_all_app_settings
+from app.services.audit_service import AUDIT_CATEGORIES, AUDIT_LEVEL_META
 from app.services.customer_service import build_customer_cards
 from app.services.date_filter import PERIOD_OPTIONS, resolve_date_filter
 from app.services.order_service import (
@@ -43,7 +45,52 @@ from app.web import FLASH_MESSAGES, require_admin_session, templates
 
 router = APIRouter(tags=["admin-dashboard"])
 
-VALID_SECTIONS = {"pesanan", "produksi", "katalog", "promo", "pelanggan", "ulasan", "pengaturan"}
+VALID_SECTIONS = {"pesanan", "produksi", "katalog", "promo", "pelanggan", "ulasan", "logs", "pengaturan"}
+
+
+def _fetch_sidebar_counts(db: Session, today) -> Dict[str, int]:
+    """Fetch ALL sidebar badge counters in 1 single SQL round-trip."""
+    err_cutoff = utcnow_naive() - timedelta(days=7)
+    stmt = select(
+        select(func.count(Order.id)).scalar_subquery().label("pesanan"),
+        select(func.count(Order.id))
+        .where(
+            Order.delivery_date >= today,
+            Order.delivery_date <= today + timedelta(days=2),
+            Order.production_status.notin_(("DIBATALKAN", "SELESAI")),
+            Order.payment_status != "MENUNGGU_BAYAR",
+        )
+        .scalar_subquery()
+        .label("produksi"),
+        select(func.count(Product.id)).scalar_subquery().label("katalog"),
+        select(func.count(Promo.id))
+        .where(Promo.is_active.is_(True))
+        .scalar_subquery()
+        .label("promo"),
+        select(func.count(Customer.id)).scalar_subquery().label("pelanggan"),
+        select(func.count(Review.id))
+        .where(Review.is_approved.is_(False))
+        .scalar_subquery()
+        .label("ulasan_pending"),
+        select(func.count(Review.id)).scalar_subquery().label("ulasan_total"),
+        select(func.count(AuditLog.id))
+        .where(AuditLog.level == "ERROR", AuditLog.created_at >= err_cutoff)
+        .scalar_subquery()
+        .label("logs_errors"),
+        select(func.count(AuditLog.id)).scalar_subquery().label("logs_total"),
+    )
+    row = db.execute(stmt).one()
+    return {
+        "pesanan": int(row.pesanan or 0),
+        "produksi": int(row.produksi or 0),
+        "katalog": int(row.katalog or 0),
+        "promo": int(row.promo or 0),
+        "pelanggan": int(row.pelanggan or 0),
+        "ulasan_pending": int(row.ulasan_pending or 0),
+        "ulasan_total": int(row.ulasan_total or 0),
+        "logs_errors": int(row.logs_errors or 0),
+        "logs_total": int(row.logs_total or 0),
+    }
 
 
 @router.get("/admin", response_class=HTMLResponse)
@@ -52,6 +99,8 @@ def admin_dashboard(
     section: str = Query(default="pesanan"),
     tab: str = Query(default="semua"),
     review_filter: str = Query(default="pending"),
+    log_level: str = Query(default="all"),
+    log_category: str = Query(default="all"),
     period: str = Query(default="30d"),
     date_from: str = Query(default="", max_length=20),
     date_to: str = Query(default="", max_length=20),
@@ -63,7 +112,7 @@ def admin_dashboard(
     msg: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ):
-    """Render Admin Dashboard with collapsible left sidebar, 30-day filter, 6 KPIs, & pagination."""
+    """Render Admin Dashboard with batched SQL queries (3-4 RTT total), sidebar, 6 KPIs & logs."""
     session_data = require_admin_session(request)
     if session_data is None:
         return RedirectResponse(url="/admin/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -72,43 +121,20 @@ def admin_dashboard(
     date_filter = resolve_date_filter(period, date_from, date_to, default_period="30d")
     search_q = q.strip()
     search_lower = search_q.lower()
-
     today = today_wib()
 
-    # Lightweight SQL counts for collapsible sidebar badges
-    section_counts = {
-        "pesanan": int(db.execute(select(func.count(Order.id))).scalar_one() or 0),
-        "produksi": int(
-            db.execute(
-                select(func.count(Order.id)).where(
-                    Order.delivery_date >= today,
-                    Order.delivery_date <= today + timedelta(days=2),
-                    Order.production_status.notin_(("DIBATALKAN", "SELESAI")),
-                    Order.payment_status != "MENUNGGU_BAYAR",
-                )
-            ).scalar_one()
-            or 0
-        ),
-        "katalog": int(db.execute(select(func.count(Product.id))).scalar_one() or 0),
-        "promo": int(
-            db.execute(select(func.count(Promo.id)).where(Promo.is_active.is_(True))).scalar_one()
-            or 0
-        ),
-        "pelanggan": int(db.execute(select(func.count(Customer.id))).scalar_one() or 0),
-        "ulasan_pending": int(
-            db.execute(select(func.count(Review.id)).where(Review.is_approved.is_(False))).scalar_one()
-            or 0
-        ),
-        "ulasan_total": int(db.execute(select(func.count(Review.id))).scalar_one() or 0),
-    }
+    # 1 SQL round-trip for ALL sidebar badges
+    section_counts = _fetch_sidebar_counts(db, today)
 
-    # Products & categories needed across modals (manual order, review product select, catalog)
+    # Lightweight product list for header '+ Tambah Order' modal & review modal (1 query)
     all_products = db.execute(select(Product).order_by(Product.id.asc())).scalars().all()
-    categories = (
-        db.execute(select(Category).order_by(Category.sort_order.asc(), Category.id.asc()))
-        .scalars()
-        .all()
-    )
+    categories: List[Category] = []
+    if active_section == "katalog":
+        categories = (
+            db.execute(select(Category).order_by(Category.sort_order.asc(), Category.id.asc()))
+            .scalars()
+            .all()
+        )
 
     # Defaults for section-specific template context
     kpis: Dict[str, int] = {
@@ -137,6 +163,9 @@ def admin_dashboard(
     reviews: List[Review] = []
     review_counts: Dict[str, int] = {"pending": 0, "approved": 0, "semua": 0}
     active_review_filter = review_filter if review_filter in review_counts else "pending"
+    audit_logs: List[AuditLog] = []
+    active_log_level = log_level.upper() if log_level.upper() in AUDIT_LEVEL_META else "all"
+    active_log_category = log_category.upper() if log_category.upper() in AUDIT_CATEGORIES else "all"
     pagination = None
     prod_window = resolve_production_window(prod_range, prod_date)
     kitchen_sheet: Dict[str, Any] = {
@@ -157,13 +186,18 @@ def admin_dashboard(
         base_params["q"] = search_q
 
     # ------------------------------------------------------------------
-    # SECTION 1: PESANAN & DASHBOARD PRODUKSI (10 / page + 30d default)
+    # SECTION 1: PESANAN & DASHBOARD PRODUKSI (10 / page + lazy item load)
     # ------------------------------------------------------------------
     if active_section == "pesanan":
         if active_tab != "semua":
             base_params["tab"] = active_tab
 
-        order_stmt = select(Order).order_by(desc(Order.created_at), desc(Order.id))
+        # Load lightweight Order headers (noload items) for KPIs & tab counts
+        order_stmt = (
+            select(Order)
+            .options(noload(Order.items), noload(Order.customer))
+            .order_by(desc(Order.created_at), desc(Order.id))
+        )
         if date_filter.start_utc is not None:
             order_stmt = order_stmt.where(Order.created_at >= date_filter.start_utc)
         if date_filter.end_utc is not None:
@@ -187,12 +221,29 @@ def admin_dashboard(
                     continue
             filtered_orders.append(o)
 
-        paged_orders, pagination = paginate_sequence(
+        paged_headers, pagination = paginate_sequence(
             filtered_orders,
             page=page,
             per_page=10,
             base_params=base_params,
         )
+        # Fetch items ONLY for the <= 10 visible orders on this page!
+        if paged_headers:
+            page_ids = [o.id for o in paged_headers]
+            loaded_orders = (
+                db.execute(
+                    select(Order)
+                    .options(selectinload(Order.items), noload(Order.customer))
+                    .where(Order.id.in_(page_ids))
+                )
+                .scalars()
+                .all()
+            )
+            by_id = {o.id: o for o in loaded_orders}
+            paged_orders = [by_id[oid] for oid in page_ids if oid in by_id]
+        else:
+            paged_orders = []
+
         base_url = get_base_url(str(request.base_url))
         order_cards = build_order_cards(paged_orders, base_url)
 
@@ -219,23 +270,19 @@ def admin_dashboard(
             for c in categories
         ]
 
-        prod_stmt = select(Product).order_by(Product.id.asc())
-        if search_q:
-            pattern = f"%{search_q}%"
-            prod_stmt = prod_stmt.where(
-                or_(
-                    Product.name.ilike(pattern),
-                    Product.category.ilike(pattern),
-                    Product.description.ilike(pattern),
-                )
-            )
-        # Catalog pagination does not depend on period filter
         catalog_params: Dict[str, str] = {"section": "katalog"}
         if search_q:
             catalog_params["q"] = search_q
-        paged_products, pagination = paginate_query(
-            db,
-            prod_stmt,
+            filtered_prods = [
+                p
+                for p in all_products
+                if search_lower in f"{p.name} {p.category} {p.description}".lower()
+            ]
+        else:
+            filtered_prods = list(all_products)
+
+        paged_products, pagination = paginate_sequence(
+            filtered_prods,
             page=page,
             per_page=9,
             base_params=catalog_params,
@@ -274,7 +321,11 @@ def admin_dashboard(
     # SECTION 4: DATA PELANGGAN & RIWAYAT ORDER (10 / halaman + 30d filter)
     # ------------------------------------------------------------------
     elif active_section == "pelanggan":
-        cust_stmt = select(Customer).order_by(desc(Customer.updated_at), desc(Customer.id))
+        cust_stmt = (
+            select(Customer)
+            .options(noload(Customer.orders))
+            .order_by(desc(Customer.updated_at), desc(Customer.id))
+        )
         if date_filter.start_utc is not None:
             cust_stmt = cust_stmt.where(Customer.updated_at >= date_filter.start_utc)
         if date_filter.end_utc is not None:
@@ -333,13 +384,54 @@ def admin_dashboard(
         )
 
     # ------------------------------------------------------------------
-    # SECTION 6: PENGATURAN (GANTI PIN ADMIN & INFO TOKO)
+    # SECTION 6: LOG AKTIVITAS & ERROR SISTEM (10 / halaman + 30d filter)
     # ------------------------------------------------------------------
-    pin_setting_row = db.execute(
-        select(AppSetting).where(AppSetting.key == ADMIN_PIN_SETTING_KEY)
-    ).scalar_one_or_none()
-    po_banner_text = get_app_setting(db, "po_banner_text", settings.PO_BANNER_TEXT)
-    po_schedule = get_po_schedule_config(db)
+    elif active_section == "logs":
+        if active_log_level != "all":
+            base_params["log_level"] = active_log_level
+        if active_log_category != "all":
+            base_params["log_category"] = active_log_category
+
+        log_stmt = select(AuditLog).order_by(desc(AuditLog.created_at), desc(AuditLog.id))
+        if date_filter.start_utc is not None:
+            log_stmt = log_stmt.where(AuditLog.created_at >= date_filter.start_utc)
+        if date_filter.end_utc is not None:
+            log_stmt = log_stmt.where(AuditLog.created_at <= date_filter.end_utc)
+        if active_log_level != "all":
+            log_stmt = log_stmt.where(AuditLog.level == active_log_level)
+        if active_log_category != "all":
+            log_stmt = log_stmt.where(AuditLog.category == active_log_category)
+        if search_q:
+            pattern = f"%{search_q}%"
+            log_stmt = log_stmt.where(
+                or_(
+                    AuditLog.action.ilike(pattern),
+                    AuditLog.entity_ref.ilike(pattern),
+                    AuditLog.message.ilike(pattern),
+                    AuditLog.actor.ilike(pattern),
+                )
+            )
+        audit_logs, pagination = paginate_query(
+            db,
+            log_stmt,
+            page=page,
+            per_page=10,
+            base_params=base_params,
+        )
+
+    # ------------------------------------------------------------------
+    # SECTION 7: PENGATURAN (1 single query for ALL app_settings!)
+    # ------------------------------------------------------------------
+    pin_setting_row = None
+    po_banner_text = settings.PO_BANNER_TEXT
+    po_schedule = {"daily_po_limit": 0, "blackout_dates": [], "blackout_dates_text": ""}
+    if active_section == "pengaturan":
+        smap = get_all_app_settings(db)
+        pin_setting_row = smap.get(ADMIN_PIN_SETTING_KEY)
+        banner_row = smap.get("po_banner_text")
+        if banner_row is not None:
+            po_banner_text = banner_row.value
+        po_schedule = get_po_schedule_config(db, settings_map=smap)
 
     flash = FLASH_MESSAGES.get(msg) if msg else None
 
@@ -351,6 +443,11 @@ def admin_dashboard(
             "active_section": active_section,
             "active_tab": active_tab,
             "active_review_filter": active_review_filter,
+            "active_log_level": active_log_level,
+            "active_log_category": active_log_category,
+            "audit_logs": audit_logs,
+            "audit_level_meta": AUDIT_LEVEL_META,
+            "audit_categories": AUDIT_CATEGORIES,
             "date_filter": date_filter,
             "period_options": PERIOD_OPTIONS,
             "pagination": pagination,

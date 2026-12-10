@@ -64,3 +64,52 @@ def test_kitchen_baking_sheet_packing_slip_and_edit_order():
             assert updated.delivery_method == "Ambil di Tempat"
             assert updated.delivery_address == "Ambil sore jam 17.00 WIB"
             assert updated.notes == "Tambahkan pita ucapan terima kasih"
+
+
+def test_completed_order_cannot_be_cancelled_or_edited_and_shows_all_checkmarks_and_audit_logs():
+    with TestClient(app) as c:
+        assert login_admin(c, ip="10.120.0.2").status_code == 303
+
+        # 1. Completed order tab hides 'Batalkan Pesanan' and 'Edit Order' card triggers
+        selesai_tab = c.get("/admin?tab=selesai&q=CIN-3B8X5Q")
+        assert selesai_tab.status_code == 200
+        assert "X-Response-Time-Ms" in selesai_tab.headers
+        assert "CIN-3B8X5Q" in selesai_tab.text
+        assert "openCancelModal({" not in selesai_tab.text
+        assert "openEditOrderModal({" not in selesai_tab.text
+        csrf = extract_csrf(selesai_tab.text)
+
+        # 2. Backend strictly rejects cancelling or editing a SELESAI order
+        cancel_done = c.post(
+            "/admin/orders/CIN-3B8X5Q/cancel",
+            data={"csrf_token": csrf, "cancel_reason": "Coba batalin selesai", "return_tab": "selesai"},
+            follow_redirects=False,
+        )
+        assert cancel_done.status_code == 303
+        assert "msg=invalid_action" in cancel_done.headers["location"]
+
+        edit_done = c.post(
+            "/admin/orders/CIN-3B8X5Q/edit",
+            data={
+                "csrf_token": csrf,
+                "delivery_date": (today_wib() + timedelta(days=2)).isoformat(),
+                "delivery_method": "Ambil di Tempat",
+                "delivery_address": "Situbondo",
+                "return_tab": "selesai",
+            },
+            follow_redirects=False,
+        )
+        assert edit_done.status_code == 303
+        assert "msg=invalid_action" in edit_done.headers["location"]
+
+        # 3. Customer tracking page for SELESAI order shows 6 green checkmarks (&#10003;) and no step 6 number
+        track_done = c.get("/order/CIN-3B8X5Q")
+        assert track_done.status_code == 200
+        assert track_done.text.count("&#10003;") == 6
+        assert "Bagikan ulasan Anda" in track_done.text
+
+        # 4. Admin Audit Logs section displays recorded events
+        logs_res = c.get("/admin?section=logs")
+        assert logs_res.status_code == 200
+        assert "Log Aktivitas &amp; Error" in logs_res.text
+        assert "ADMIN_LOGIN_OK" in logs_res.text

@@ -11,22 +11,25 @@ from sqlalchemy.orm import Session
 
 from app.models.order import Order
 from app.schemas.common import today_wib
-from app.security.pin import get_app_setting, set_app_setting
+from app.security.pin import get_all_app_settings, set_app_setting
 from app.utils.formatting import format_tanggal_id
 
 DAILY_PO_LIMIT_KEY = "daily_po_limit"
 BLACKOUT_DATES_KEY = "po_blackout_dates"
 
 
-def get_po_schedule_config(db: Session) -> Dict[str, Any]:
-    """Read daily PO quota (0 = unlimited) and sorted valid ISO blackout dates from app_settings."""
-    raw_limit = get_app_setting(db, DAILY_PO_LIMIT_KEY, "0") or "0"
+def get_po_schedule_config(db: Session, settings_map: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Read daily PO quota (0 = unlimited) and sorted valid ISO blackout dates in 1 query."""
+    smap = settings_map if settings_map is not None else get_all_app_settings(db)
+    limit_row = smap.get(DAILY_PO_LIMIT_KEY)
+    raw_limit = (limit_row.value if limit_row is not None else "0") or "0"
     try:
         daily_limit = max(0, int(raw_limit.strip()))
     except ValueError:
         daily_limit = 0
 
-    raw_dates = get_app_setting(db, BLACKOUT_DATES_KEY, "") or ""
+    dates_row = smap.get(BLACKOUT_DATES_KEY)
+    raw_dates = (dates_row.value if dates_row is not None else "") or ""
     blackout_dates: List[str] = []
     for token in re.split(r"[\s,;]+", raw_dates):
         tok = token.strip()
