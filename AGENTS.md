@@ -48,14 +48,15 @@ Panduan konteks, arsitektur **Layered Modular Monolith**, aturan bisnis, dan sta
 - `app/security/` — Modul keamanan OWASP terpisah per fungsi:
   - `pin.py` (hashing & verifikasi **PBKDF2-HMAC-SHA256** di `app_settings` + fallback `ADMIN_PIN` env), `session.py` (cookie `itsdangerous` 12 jam & CSRF timing-safe), `rate_limit.py` (IP & rate limit login berbasis DB), `sanitization.py` (kode `CIN-XXXXXX`, PII masking, sanitasi CSV), `headers.py` (`SecurityHeadersMiddleware`).
 - `app/services/` — Logika bisnis terpisah dari HTTP router:
-  - `pagination.py` (SQL `COUNT` + `LIMIT/OFFSET` & `PaginationMeta`), `date_filter.py` (filter periode WIB → UTC default 30 hari), `order_service.py` (harga server-side, 6 KPI, card builder), `promo_service.py` (validasi promo server-side, hitung diskon, release kuota saat batal), `customer_service.py` (agregasi riwayat order pelanggan), `media_service.py` (validasi magic-bytes foto maks. 3 MB & simpan ke `media_assets`).
+  - `pagination.py` (SQL `COUNT` + `LIMIT/OFFSET` & `PaginationMeta`), `date_filter.py` (filter periode WIB → UTC default 30 hari), `order_service.py` (harga produk & varian server-side, 6 KPI, card builder), `production_service.py` (rekap Jadwal Baking / Kitchen Sheet), `schedule_service.py` (kuota PO harian & tanggal libur dapur), `promo_service.py` (validasi promo server-side, atomic SQL quota claim, release kuota saat batal), `customer_service.py` (agregasi riwayat order pelanggan), `media_service.py` (validasi magic-bytes foto maks. 3 MB, simpan ke `media_assets`, & auto-cleanup aset orphan).
 - `app/routers/` — Endpoint HTTP tipis per domain:
   - `storefront.py`, `orders.py`, `admin_auth.py`, `admin_dashboard.py`, `admin_orders.py`, `admin_catalog.py`, `admin_promos.py`, `admin_customers.py`, `admin_reviews.py`, `admin_settings.py`.
 - `app/utils/` — Helper non-bisnis per tanggung jawab:
   - `formatting.py`, `status_meta.py`, `whatsapp.py`, `media.py`, `customer.py`.
 - `templates/` — `base.html`, `index.html`, `order_detail.html`, `cek_pesanan.html`, `admin_login.html`, `admin_dashboard.html` (shell collapsible left sidebar), serta partial di `templates/admin/` (`_pagination.html`, `_date_filter.html`, `_section_pesanan.html`, `_section_katalog.html`, `_section_promo.html`, `_section_pelanggan.html`, `_section_ulasan.html`, `_section_pengaturan.html`, `_modals.html`).
-- `tests/` — Suite pengujian modular per domain dengan `conftest.py` bersama:
-  - `test_storefront_and_security.py`, `test_orders_and_kpis.py`, `test_admin_cms_catalog.py`, `test_admin_customers.py`, `test_admin_reviews.py`, `test_promos.py`, `test_admin_settings_and_auth.py`.
+- `alembic/` & `alembic.ini` — Migrasi skema terstruktur menggunakan `DATABASE_URL_UNPOOLED` (Neon direct URL) dan `render_as_batch=True` untuk SQLite.
+- `tests/` — Suite pengujian modular per domain dengan `conftest.py` bersama (17 test lintas 9 modul):
+  - `test_storefront_and_security.py`, `test_orders_and_kpis.py`, `test_production_and_edit_order.py`, `test_variants_schedule_and_hardening.py`, `test_admin_cms_catalog.py`, `test_admin_customers.py`, `test_admin_reviews.py`, `test_promos.py`, `test_admin_settings_and_auth.py`.
 
 ---
 
@@ -95,7 +96,7 @@ Panduan konteks, arsitektur **Layered Modular Monolith**, aturan bisnis, dan sta
 - **Anti-Enumerasi & Masking PII**: `order_code` dibuat dengan `secrets` (`CIN-` + 6 karakter tanpa `0/O/1/I`). Halaman publik `/order/{order_code}` & `/cek-pesanan` hanya menampilkan nama depan tersensor (`Nama ***`) dan telepon tersensor (`0812****890`); **jangan pernah** menampilkan alamat jalan lengkap secara publik.
 - **Autentikasi Admin & PIN**: Verifikasi PIN memakai `secrets.compare_digest()` terhadap hash PBKDF2-HMAC-SHA256 di DB (jika diset) atau env `ADMIN_PIN`, cookie sesi `HttpOnly` + `SameSite=Lax` + `Secure` (di `ENV=production`) berlaku 12 jam, rate limiting 5 percobaan per 15 menit di `/admin/login`, dan **seluruh `POST /admin/*` wajib memverifikasi CSRF token**.
 - **Upload Foto Aman**: `app/services/media_service.py` memvalidasi *magic bytes* biner (hanya JPEG, PNG, WebP maks. 3 MB; melarang SVG/HTML/JS) serta memvalidasi URL gambar (`is_safe_image_url` hanya `/static/`, `/media/`, atau `https://`).
-- **Anti-Spam**: Field honeypot `website_url` (`.hp-field`) pada `POST /api/orders` dan `POST /api/reviews`; jika terisi, tolak tanpa menulis ke DB.
+- **Anti-Spam & Rate Limiting Publik**: Field honeypot `website_url` (`.hp-field`) dan DB-backed rate limit per IP (`rate_limit_events`) pada `POST /api/orders` (maks. 10/15 menit) dan `POST /api/reviews` (maks. 5/15 menit).
 - **XSS & SQLi & CSV Injection**: Gunakan SQLAlchemy ORM eksklusif; jangan pernah memakai `| safe` pada input pengguna di Jinja2; seluruh sel di `/admin/export-csv` disanitasi via `sanitize_csv_cell` (prefiks `'` untuk awalan `=`, `+`, `-`, `@`).
 - **Production Hardening**: `/docs`, `/redoc`, `/openapi.json` nonaktif saat `ENV=production`, dan header `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` terpasang di semua respons.
 
@@ -113,8 +114,8 @@ pip install -r requirements.txt pytest httpx
 # Jalankan server lokal
 uvicorn api.index:app --reload --port 8000
 
-# Verifikasi kompilasi & seluruh unit test modular (12 test lintas 7 modul domain)
-python -m compileall -q api app tests
+# Verifikasi kompilasi & seluruh unit test modular (17 test lintas 9 modul domain)
+python -m compileall -q api app tests alembic
 pytest -v
 ```
 

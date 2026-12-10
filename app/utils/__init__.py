@@ -10,7 +10,10 @@ from app.utils.formatting import (
     format_tanggal_id,
     get_base_url,
     normalize_wa_number,
+    parse_bank_entries,
     parse_bank_lines,
+    parse_product_variants,
+    serialize_product_variants,
 )
 from app.utils.media import detect_image_content_type, is_safe_image_url
 from app.utils.status_meta import (
@@ -51,6 +54,9 @@ __all__ = [
     "is_safe_image_url",
     "is_unpaid_over_24h",
     "normalize_wa_number",
+    "parse_bank_entries",
     "parse_bank_lines",
+    "parse_product_variants",
+    "serialize_product_variants",
     "upsert_customer",
 ]

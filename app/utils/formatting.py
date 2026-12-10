@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.config import settings
 
@@ -90,8 +91,63 @@ def parse_bank_lines() -> List[str]:
     return [part.strip() for part in settings.BANK_INFO.split("|") if part.strip()]
 
 
+def parse_bank_entries() -> List[Dict[str, Optional[str]]]:
+    """Parse BANK_INFO lines and extract copyable account number (8+ consecutive digits) if present."""
+    entries: List[Dict[str, Optional[str]]] = []
+    for line in parse_bank_lines():
+        match = re.search(r"\b(\d{8,20})\b", line)
+        entries.append({"text": line, "account_number": match.group(1) if match else None})
+    return entries
+
+
+def parse_product_variants(raw_json: Optional[str]) -> List[Dict[str, Any]]:
+    """Safely parse Product.variants_json into normalized [{label, price}] dicts."""
+    if not raw_json or not raw_json.strip():
+        return []
+    try:
+        parsed = json.loads(raw_json)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(parsed, list):
+        return []
+
+    variants: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+        label = " ".join(str(item.get("label", "")).strip().split())[:80]
+        try:
+            price = int(item.get("price", 0))
+        except (ValueError, TypeError):
+            continue
+        if len(label) < 1 or price < 1000 or label.lower() in seen:
+            continue
+        seen.add(label.lower())
+        variants.append({"label": label, "price": price})
+    return variants
+
+
+def serialize_product_variants(labels: List[str], prices: List[str]) -> Optional[str]:
+    """Build sanitized JSON string from admin product variant form inputs."""
+    variants: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw_label, raw_price in zip(labels, prices):
+        label = " ".join((raw_label or "").strip().split())[:80]
+        digits = re.sub(r"\D", "", raw_price or "")
+        if not label or not digits:
+            continue
+        price = int(digits)
+        if price < 1000 or label.lower() in seen:
+            continue
+        seen.add(label.lower())
+        variants.append({"label": label, "price": price})
+    return json.dumps(variants, ensure_ascii=False) if variants else None
+
+
 def build_product_dict(product: Any) -> Dict[str, Any]:
     """Serialize Product ORM object to clean JSON-safe dict for Alpine.js catalog."""
+    variants = parse_product_variants(getattr(product, "variants_json", None))
     return {
         "id": product.id,
         "name": product.name,
@@ -100,5 +156,7 @@ def build_product_dict(product: Any) -> Dict[str, Any]:
         "weight_info": product.weight_info,
         "price": product.price,
         "image_url": product.image_url,
+        "allergens": getattr(product, "allergens", None) or "",
+        "variants": variants,
         "is_available": product.is_available,
     }

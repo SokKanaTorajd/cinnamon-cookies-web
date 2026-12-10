@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import UploadFile
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models import MediaAsset, utcnow_naive
+from app.models import MediaAsset, Product, utcnow_naive
 from app.utils import detect_image_content_type
 
 MAX_IMAGE_UPLOAD_BYTES = 3 * 1024 * 1024  # 3 MB
@@ -38,3 +39,29 @@ async def save_uploaded_image(upload: Optional[UploadFile], db: Session) -> Opti
     db.add(asset)
     db.flush()
     return f"/media/{asset.id}"
+
+
+def cleanup_unused_media_asset(
+    db: Session,
+    image_url: Optional[str],
+    *,
+    exclude_product_id: Optional[int] = None,
+) -> bool:
+    """Delete an orphaned /media/{id} row if no other Product references it."""
+    if not image_url or not image_url.startswith("/media/"):
+        return False
+    raw_id = image_url[len("/media/") :].strip()
+    if not raw_id.isdigit():
+        return False
+    asset_id = int(raw_id)
+
+    ref_stmt = select(func.count(Product.id)).where(Product.image_url == image_url)
+    if exclude_product_id is not None:
+        ref_stmt = ref_stmt.where(Product.id != exclude_product_id)
+
+    ref_count = int(db.execute(ref_stmt).scalar_one() or 0)
+    if ref_count > 0:
+        return False
+
+    res = db.execute(delete(MediaAsset).where(MediaAsset.id == asset_id))
+    return int(res.rowcount or 0) > 0

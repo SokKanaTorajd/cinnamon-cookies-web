@@ -1,6 +1,6 @@
 """Modular ORM models package — re-exports every domain model for metadata discovery & clean imports."""
 
-from app.models.auth import LoginAttempt
+from app.models.auth import LoginAttempt, RateLimitEvent
 from app.models.catalog import Category, MediaAsset, Product
 from app.models.constants import (
     DELIVERY_METHODS,
@@ -33,6 +33,7 @@ __all__ = [
     "PRODUCTION_STATUSES",
     "Product",
     "Promo",
+    "RateLimitEvent",
     "Review",
     "utcnow_naive",
 ]

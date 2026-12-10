@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models.auth import LoginAttempt
+from app.models.auth import LoginAttempt, RateLimitEvent
 from app.models.constants import utcnow_naive
 
 
@@ -50,3 +50,31 @@ def clear_failed_logins(db: Session, ip_address: str) -> None:
     """Clear tracked failed attempts for an IP after a successful login."""
     db.execute(delete(LoginAttempt).where(LoginAttempt.ip_address == ip_address))
     db.commit()
+
+
+def is_public_rate_limited(
+    db: Session,
+    *,
+    scope: str,
+    ip_address: str,
+    max_requests: int,
+    window_minutes: int = 15,
+) -> bool:
+    """Check whether an IP exceeded the allowed request budget for a public write endpoint."""
+    cutoff = utcnow_naive() - timedelta(minutes=window_minutes)
+    count = db.execute(
+        select(func.count(RateLimitEvent.id)).where(
+            RateLimitEvent.scope == scope,
+            RateLimitEvent.ip_address == ip_address,
+            RateLimitEvent.created_at >= cutoff,
+        )
+    ).scalar_one()
+    return int(count) >= max_requests
+
+
+def record_public_rate_limit_event(db: Session, *, scope: str, ip_address: str) -> None:
+    """Record a public write event and prune stale rate-limit records older than 24 hours."""
+    db.add(RateLimitEvent(scope=scope, ip_address=ip_address, created_at=utcnow_naive()))
+    stale_cutoff = utcnow_naive() - timedelta(hours=24)
+    db.execute(delete(RateLimitEvent).where(RateLimitEvent.created_at < stale_cutoff))
+    db.flush()

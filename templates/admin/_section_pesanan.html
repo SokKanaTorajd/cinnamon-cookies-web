@@ -333,6 +333,22 @@
 
       <button
         type="button"
+        @click='openEditOrderModal({{ {"order_code": o.order_code, "customer_name": o.customer_name, "delivery_date": o.delivery_date.isoformat(), "delivery_method": o.delivery_method, "delivery_address": o.delivery_address, "notes": o.notes or ""} | tojson }})'
+        class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-beige text-espresso font-semibold text-xs sm:text-sm border border-espresso/15 transition"
+      >
+        Edit Order
+      </button>
+
+      <a
+        href="/admin/orders/{{ o.order_code }}/packing-slip"
+        target="_blank"
+        class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-beige text-espresso font-semibold text-xs sm:text-sm border border-espresso/15 transition"
+      >
+        Slip Packing
+      </a>
+
+      <button
+        type="button"
         @click='openCancelModal({{ {"order_code": o.order_code, "customer_name": o.customer_name, "paid_amount": o.paid_amount, "over_24h": card.over_24h} | tojson }})'
         class="ml-auto px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-xs transition"
       >

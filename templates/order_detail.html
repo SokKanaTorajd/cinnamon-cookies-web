@@ -136,8 +136,12 @@
 
       <!-- Primary WhatsApp CTA & Transfer Instructions (when unpaid or awaiting confirmation) -->
       {% if order.production_status != 'DIBATALKAN' and order.payment_status != 'LUNAS' %}
-      <div class="rounded-2xl bg-beige border border-caramel/40 p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {% set active_transfer_amount = expected_transfer if order.payment_status == 'MENUNGGU_BAYAR' else order.remaining_amount %}
+      <div
+        x-data="{ copiedKey: '', copyText(key, val) { if (navigator.clipboard) { navigator.clipboard.writeText(String(val)); this.copiedKey = key; setTimeout(() => { if (this.copiedKey === key) this.copiedKey = ''; }, 2000); } } }"
+        class="rounded-2xl bg-beige border border-caramel/40 p-5 space-y-4"
+      >
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p class="text-xs font-semibold uppercase tracking-wider text-cinnamon">
               {% if order.payment_status == 'MENUNGGU_BAYAR' %}
@@ -155,13 +159,32 @@
               {% endif %}
             </p>
           </div>
+          <button
+            id="copy-amount-btn"
+            type="button"
+            @click="copyText('amount', '{{ active_transfer_amount }}')"
+            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-cream hover:bg-white text-cinnamon border border-cinnamon/25 text-xs font-bold transition shrink-0"
+          >
+            <span x-text="copiedKey === 'amount' ? 'Nominal Tersalin ✓' : 'Salin Nominal'"></span>
+          </button>
         </div>
 
-        <!-- Bank / QRIS Instructions -->
-        <div class="bg-cream rounded-xl p-4 border border-espresso/10 space-y-1.5">
+        <!-- Bank / QRIS Instructions with 1-Click Copy Account Number -->
+        <div class="bg-cream rounded-xl p-4 border border-espresso/10 space-y-2">
           <p class="text-xs font-bold uppercase tracking-wider text-espresso-muted">Rekening Transfer / QRIS Resmi</p>
-          {% for line in bank_lines %}
-          <p class="text-sm font-semibold text-espresso">{{ line }}</p>
+          {% for entry in bank_entries %}
+          <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p class="font-semibold text-espresso">{{ entry.text }}</p>
+            {% if entry.account_number %}
+            <button
+              type="button"
+              @click="copyText('bank_{{ loop.index }}', '{{ entry.account_number }}')"
+              class="px-2.5 py-1 rounded-lg bg-beige hover:bg-caramel/30 text-cinnamon text-xs font-bold border border-espresso/10 transition shrink-0"
+            >
+              <span x-text="copiedKey === 'bank_{{ loop.index }}' ? 'Tersalin ✓' : 'Salin No. Rek'"></span>
+            </button>
+            {% endif %}
+          </div>
           {% endfor %}
         </div>
 

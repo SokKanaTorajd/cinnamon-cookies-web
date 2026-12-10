@@ -18,6 +18,15 @@ class OrderItemInput(BaseModel):
 
     product_id: int = Field(..., ge=1)
     quantity: int = Field(..., ge=1, le=100)
+    variant_label: Optional[str] = Field(default=None, max_length=80)
+
+    @field_validator("variant_label")
+    @classmethod
+    def clean_variant_label(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = " ".join(value.strip().split())
+        return cleaned if cleaned else None
 
 
 class GuestOrderCreate(BaseModel):

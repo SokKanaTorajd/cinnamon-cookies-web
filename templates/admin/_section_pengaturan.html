@@ -123,6 +123,54 @@
         </form>
       </div>
 
+      <!-- Card 3: Daily PO Quota & Blackout Dates -->
+      <div class="bg-white rounded-2xl p-6 border border-espresso/10 shadow-warm space-y-4">
+        <div>
+          <h3 class="font-display font-bold text-xl text-espresso">Kuota Pre-Order Harian &amp; Tanggal Libur</h3>
+          <p class="text-xs text-espresso-muted mt-1 leading-relaxed">
+            Batasi jumlah order maksimal per tanggal kirim (isi <strong>0</strong> jika tanpa batas) dan atur tanggal dapur libur agar pembeli otomatis diarahkan ke tanggal lain.
+          </p>
+        </div>
+
+        <form
+          action="/admin/settings/schedule"
+          method="post"
+          class="space-y-3"
+          @submit.prevent="requestConfirm($event.target, 'Simpan Jadwal & Kuota PO?', 'Aturan batas slot harian dan tanggal libur dapur akan langsung berlaku di halaman checkout pembeli.', 'Ya, Simpan Jadwal')"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div>
+            <label for="daily_po_limit" class="block text-xs font-bold text-espresso mb-1">Maksimal Order per Hari (0 = Tanpa Batas)</label>
+            <input
+              id="daily_po_limit"
+              type="number"
+              name="daily_po_limit"
+              min="0"
+              max="500"
+              value="{{ po_schedule.daily_po_limit }}"
+              class="w-full rounded-xl border border-espresso/20 bg-cream/40 px-3.5 py-2 text-sm font-bold"
+            >
+          </div>
+          <div>
+            <label for="blackout_dates" class="block text-xs font-bold text-espresso mb-1">Tanggal Dapur Libur (format YYYY-MM-DD, pisahkan koma)</label>
+            <input
+              id="blackout_dates"
+              type="text"
+              name="blackout_dates"
+              value="{{ po_schedule.blackout_dates_text }}"
+              placeholder="Contoh: 2026-12-25, 2026-12-31"
+              class="w-full rounded-xl border border-espresso/20 bg-cream/40 px-3.5 py-2 text-sm font-mono"
+            >
+          </div>
+          <button
+            type="submit"
+            class="px-5 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-bold shadow-sm transition"
+          >
+            Simpan Kuota &amp; Jadwal Libur
+          </button>
+        </form>
+      </div>
+
       <div class="bg-beige/80 rounded-2xl p-5 border border-espresso/10 space-y-2.5 text-xs">
         <p class="font-bold uppercase tracking-wider text-cinnamon text-[11px]">Ringkasan Sistem &amp; Toko</p>
         <p><span class="text-espresso-muted">Nama Brand:</span> <strong class="text-espresso">{{ settings.BRAND_NAME }}</strong></p>

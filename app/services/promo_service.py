@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models import Promo
@@ -173,10 +173,28 @@ def format_promo_benefit(promo: Promo) -> str:
     return text
 
 
+def claim_promo_usage_atomic(db: Session, promo_id: int) -> bool:
+    """Atomically increment promo.used_count only if promo is still active and within usage_limit."""
+    stmt = (
+        update(Promo)
+        .where(
+            Promo.id == promo_id,
+            Promo.is_active.is_(True),
+            or_(Promo.usage_limit.is_(None), Promo.used_count < Promo.usage_limit),
+        )
+        .values(used_count=Promo.used_count + 1)
+    )
+    result = db.execute(stmt)
+    return int(result.rowcount or 0) == 1
+
+
 def release_promo_usage(db: Session, promo_code: Optional[str]) -> None:
-    """Decrement promo.used_count safely when a promo-discounted order is cancelled."""
+    """Atomically decrement promo.used_count when a promo-discounted order is cancelled."""
     if not promo_code:
         return
-    promo = db.execute(select(Promo).where(Promo.code == promo_code)).scalar_one_or_none()
-    if promo is not None and promo.used_count > 0:
-        promo.used_count -= 1
+    stmt = (
+        update(Promo)
+        .where(Promo.code == promo_code, Promo.used_count > 0)
+        .values(used_count=Promo.used_count - 1)
+    )
+    db.execute(stmt)

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.security import set_admin_pin, set_app_setting, verify_admin_pin, verify_csrf_token
+from app.services.schedule_service import save_po_schedule_config
 from app.web import admin_redirect, require_admin_session
 
 router = APIRouter(tags=["admin-settings"])
@@ -63,3 +64,30 @@ def admin_update_store_settings(
     set_app_setting(db, "po_banner_text", clean_banner)
     db.commit()
     return admin_redirect(section="pengaturan", msg="settings_updated")
+
+
+@router.post("/admin/settings/schedule")
+def admin_update_po_schedule(
+    request: Request,
+    csrf_token: str = Form(...),
+    daily_po_limit: int = Form(default=0),
+    blackout_dates: str = Form(default=""),
+    db: Session = Depends(get_db),
+):
+    """Update daily Pre-Order slot quota and kitchen closed (blackout) dates."""
+    session_data = require_admin_session(request)
+    if session_data is None:
+        return RedirectResponse(url="/admin/login", status_code=status.HTTP_303_SEE_OTHER)
+    if not verify_csrf_token(session_data, csrf_token):
+        return admin_redirect(section="pengaturan", msg="csrf_error")
+
+    if daily_po_limit < 0 or daily_po_limit > 500:
+        return admin_redirect(section="pengaturan", msg="invalid_action")
+
+    save_po_schedule_config(
+        db,
+        daily_po_limit=daily_po_limit,
+        blackout_dates_raw=blackout_dates,
+    )
+    db.commit()
+    return admin_redirect(section="pengaturan", msg="schedule_updated")

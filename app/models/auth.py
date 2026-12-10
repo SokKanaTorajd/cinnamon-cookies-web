@@ -21,3 +21,16 @@ class LoginAttempt(Base):
     attempted_at: Mapped[datetime] = mapped_column(
         DateTime, default=utcnow_naive, nullable=False, index=True
     )
+
+
+class RateLimitEvent(Base):
+    """Generic DB-backed per-IP rate limiting events for public write endpoints (serverless-safe)."""
+
+    __tablename__ = "rate_limit_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    ip_address: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow_naive, nullable=False, index=True
+    )

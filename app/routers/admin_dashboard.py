@@ -35,13 +35,15 @@ from app.services.order_service import (
     matches_order_tab,
 )
 from app.services.pagination import paginate_query, paginate_sequence
+from app.services.production_service import build_kitchen_sheet, resolve_production_window
 from app.services.promo_service import format_promo_benefit, get_promo_status_meta
+from app.services.schedule_service import get_po_schedule_config
 from app.utils import build_product_dict, get_base_url, parse_bank_lines
 from app.web import FLASH_MESSAGES, require_admin_session, templates
 
 router = APIRouter(tags=["admin-dashboard"])
 
-VALID_SECTIONS = {"pesanan", "katalog", "promo", "pelanggan", "ulasan", "pengaturan"}
+VALID_SECTIONS = {"pesanan", "produksi", "katalog", "promo", "pelanggan", "ulasan", "pengaturan"}
 
 
 @router.get("/admin", response_class=HTMLResponse)
@@ -53,6 +55,9 @@ def admin_dashboard(
     period: str = Query(default="30d"),
     date_from: str = Query(default="", max_length=20),
     date_to: str = Query(default="", max_length=20),
+    prod_range: str = Query(default="3d"),
+    prod_date: str = Query(default="", max_length=20),
+    include_unpaid: str = Query(default="0"),
     page: int = Query(default=1, ge=1),
     q: str = Query(default="", max_length=80),
     msg: Optional[str] = Query(default=None),
@@ -68,9 +73,22 @@ def admin_dashboard(
     search_q = q.strip()
     search_lower = search_q.lower()
 
+    today = today_wib()
+
     # Lightweight SQL counts for collapsible sidebar badges
     section_counts = {
         "pesanan": int(db.execute(select(func.count(Order.id))).scalar_one() or 0),
+        "produksi": int(
+            db.execute(
+                select(func.count(Order.id)).where(
+                    Order.delivery_date >= today,
+                    Order.delivery_date <= today + timedelta(days=2),
+                    Order.production_status.notin_(("DIBATALKAN", "SELESAI")),
+                    Order.payment_status != "MENUNGGU_BAYAR",
+                )
+            ).scalar_one()
+            or 0
+        ),
         "katalog": int(db.execute(select(func.count(Product.id))).scalar_one() or 0),
         "promo": int(
             db.execute(select(func.count(Promo.id)).where(Promo.is_active.is_(True))).scalar_one()
@@ -120,6 +138,15 @@ def admin_dashboard(
     review_counts: Dict[str, int] = {"pending": 0, "approved": 0, "semua": 0}
     active_review_filter = review_filter if review_filter in review_counts else "pending"
     pagination = None
+    prod_window = resolve_production_window(prod_range, prod_date)
+    kitchen_sheet: Dict[str, Any] = {
+        "baking_summary": [],
+        "delivery_rows": [],
+        "total_orders": 0,
+        "total_units": 0,
+        "unpaid_count": 0,
+    }
+    include_unpaid_flag = include_unpaid in ("1", "true", "on", "yes")
 
     # Base query params preserved by pagination links
     base_params: Dict[str, str] = {}
@@ -168,6 +195,17 @@ def admin_dashboard(
         )
         base_url = get_base_url(str(request.base_url))
         order_cards = build_order_cards(paged_orders, base_url)
+
+    # ------------------------------------------------------------------
+    # SECTION 1B: JADWAL BAKING / REKAP PRODUKSI HARIAN (KITCHEN SHEET)
+    # ------------------------------------------------------------------
+    elif active_section == "produksi":
+        kitchen_sheet = build_kitchen_sheet(
+            db,
+            start_date=prod_window["start"],
+            end_date=prod_window["end"],
+            include_unpaid=include_unpaid_flag,
+        )
 
     # ------------------------------------------------------------------
     # SECTION 2: KATALOG & KATEGORI (9 produk / halaman)
@@ -301,9 +339,9 @@ def admin_dashboard(
         select(AppSetting).where(AppSetting.key == ADMIN_PIN_SETTING_KEY)
     ).scalar_one_or_none()
     po_banner_text = get_app_setting(db, "po_banner_text", settings.PO_BANNER_TEXT)
+    po_schedule = get_po_schedule_config(db)
 
     flash = FLASH_MESSAGES.get(msg) if msg else None
-    today = today_wib()
 
     return templates.TemplateResponse(
         request,
@@ -323,6 +361,9 @@ def admin_dashboard(
             "channel_counts": channel_counts,
             "tab_counts": tab_counts,
             "order_cards": order_cards,
+            "prod_window": prod_window,
+            "kitchen_sheet": kitchen_sheet,
+            "include_unpaid": include_unpaid_flag,
             "products": paged_products,
             "all_products": all_products,
             "products_json": [build_product_dict(p) for p in all_products],
@@ -339,6 +380,7 @@ def admin_dashboard(
             "pin_has_custom_db": pin_setting_row is not None,
             "pin_updated_at": pin_setting_row.updated_at if pin_setting_row else None,
             "po_banner_text": po_banner_text,
+            "po_schedule": po_schedule,
             "bank_lines": parse_bank_lines(),
         },
     )

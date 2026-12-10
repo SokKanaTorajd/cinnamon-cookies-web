@@ -41,6 +41,14 @@ FLASH_MESSAGES: Dict[str, Dict[str, str]] = {
         "tone": "success",
         "text": "Order manual baru berhasil disimpan & data pelanggan otomatis tercatat.",
     },
+    "order_updated": {
+        "tone": "success",
+        "text": "Detail pesanan berhasil diperbarui.",
+    },
+    "schedule_updated": {
+        "tone": "success",
+        "text": "Kuota Pre-Order harian & tanggal libur dapur berhasil disimpan.",
+    },
     "category_created": {
         "tone": "success",
         "text": "Kategori baru berhasil ditambahkan ke katalog.",

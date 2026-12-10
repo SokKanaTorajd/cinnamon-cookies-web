@@ -22,11 +22,20 @@ from app.models import (
     utcnow_naive,
 )
 from app.schemas import PromoValidateRequest, PublicReviewCreate, today_wib
-from app.security import get_app_setting
-from app.services.order_service import compute_authoritative_items
+from app.security import (
+    get_app_setting,
+    get_client_ip,
+    is_public_rate_limited,
+    record_public_rate_limit_event,
+)
+from app.services.order_service import compute_authoritative_line_items
 from app.services.promo_service import evaluate_promo, format_promo_benefit, get_storefront_promos
+from app.services.schedule_service import get_full_po_dates, get_po_schedule_config
 from app.utils import build_product_dict
 from app.web import templates
+
+PUBLIC_REVIEW_RATE_LIMIT = 5
+PUBLIC_RATE_WINDOW_MINUTES = 15
 
 router = APIRouter(tags=["storefront"])
 
@@ -93,6 +102,8 @@ def storefront(request: Request, db: Session = Depends(get_db)):
     ]
 
     po_banner_text = get_app_setting(db, "po_banner_text", settings.PO_BANNER_TEXT)
+    po_schedule = get_po_schedule_config(db)
+    full_po_dates = get_full_po_dates(db)
     today = today_wib()
 
     return templates.TemplateResponse(
@@ -107,6 +118,9 @@ def storefront(request: Request, db: Session = Depends(get_db)):
             "review_count": len(approved_reviews),
             "avg_rating": avg_rating,
             "po_banner_text": po_banner_text,
+            "po_daily_limit": po_schedule["daily_po_limit"],
+            "po_blackout_dates_json": po_schedule["blackout_dates"],
+            "po_full_dates_json": full_po_dates,
             "delivery_methods": list(DELIVERY_METHODS),
             "today_iso": today.isoformat(),
             "default_delivery_iso": (today + timedelta(days=2)).isoformat(),
@@ -118,13 +132,29 @@ def storefront(request: Request, db: Session = Depends(get_db)):
 @router.post("/api/reviews", status_code=status.HTTP_201_CREATED)
 def submit_public_review(
     payload: PublicReviewCreate,
+    request: Request,
     db: Session = Depends(get_db),
 ):
-    """Accept a public customer review; always stored as pending until approved by Admin."""
+    """Accept a public customer review; rate-limited per IP and stored pending Admin approval."""
     if payload.website_url and payload.website_url.strip():
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
             content={"detail": "Permintaan tidak dapat diproses. Silakan coba lagi."},
+        )
+
+    client_ip = get_client_ip(request)
+    if is_public_rate_limited(
+        db,
+        scope="public_review",
+        ip_address=client_ip,
+        max_requests=PUBLIC_REVIEW_RATE_LIMIT,
+        window_minutes=PUBLIC_RATE_WINDOW_MINUTES,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={
+                "detail": "Terlalu banyak ulasan dikirim dalam waktu singkat. Mohon coba lagi beberapa menit lagi."
+            },
         )
 
     review = Review(
@@ -138,6 +168,7 @@ def submit_public_review(
         approved_at=None,
     )
     db.add(review)
+    record_public_rate_limit_event(db, scope="public_review", ip_address=client_ip)
     db.commit()
     db.refresh(review)
 
@@ -156,17 +187,9 @@ def validate_promo_code(
     payload: PromoValidateRequest,
     db: Session = Depends(get_db),
 ):
-    """Validate a promo code against authoritative DB product prices (never trusts client totals)."""
-    qty_by_product: Dict[int, int] = {}
-    for item in payload.items:
-        qty_by_product[item.product_id] = qty_by_product.get(item.product_id, 0) + item.quantity
-        if qty_by_product[item.product_id] > 100:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Jumlah pesanan maksimal 100 item per produk.",
-            )
-
-    _, subtotal_amount = compute_authoritative_items(db, qty_by_product, require_available=True)
+    """Validate a promo code against authoritative DB product/variant prices."""
+    raw_items = [(item.product_id, item.quantity, item.variant_label) for item in payload.items]
+    _, subtotal_amount = compute_authoritative_line_items(db, raw_items, require_available=True)
     result = evaluate_promo(db, payload.code, subtotal_amount)
     if not result.valid:
         return JSONResponse(

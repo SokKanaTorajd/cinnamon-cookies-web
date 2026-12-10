@@ -15,7 +15,9 @@ from app.security.rate_limit import (
     clear_failed_logins,
     get_client_ip,
     is_login_rate_limited,
+    is_public_rate_limited,
     record_failed_login,
+    record_public_rate_limit_event,
 )
 from app.security.sanitization import (
     CSV_FORMULA_PREFIXES,
@@ -49,9 +51,11 @@ __all__ = [
     "get_client_ip",
     "hash_admin_pin",
     "is_login_rate_limited",
+    "is_public_rate_limited",
     "mask_customer_name",
     "mask_phone_number",
     "record_failed_login",
+    "record_public_rate_limit_event",
     "sanitize_csv_cell",
     "set_admin_pin",
     "set_app_setting",

@@ -63,34 +63,40 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def _ensure_cancellation_columns() -> None:
-    """Safely add cancellation & CRM columns if upgrading an existing database schema."""
+    """Safely add add-on columns when upgrading an existing database schema (serverless safety net)."""
     inspector = inspect(migration_engine)
-    if "orders" not in inspector.get_table_names():
-        return
-
-    existing_cols = {col["name"] for col in inspector.get_columns("orders")}
+    table_names = set(inspector.get_table_names())
     alter_statements: list[str] = []
 
-    if "cancel_reason" not in existing_cols:
-        alter_statements.append("ALTER TABLE orders ADD COLUMN cancel_reason TEXT")
-    if "refunded_amount" not in existing_cols:
-        alter_statements.append("ALTER TABLE orders ADD COLUMN refunded_amount INTEGER DEFAULT 0 NOT NULL")
-    if "cancelled_at" not in existing_cols:
-        alter_statements.append("ALTER TABLE orders ADD COLUMN cancelled_at TIMESTAMP")
-    if "customer_id" not in existing_cols:
-        alter_statements.append("ALTER TABLE orders ADD COLUMN customer_id INTEGER")
-    if "subtotal_amount" not in existing_cols:
-        alter_statements.append("ALTER TABLE orders ADD COLUMN subtotal_amount INTEGER DEFAULT 0 NOT NULL")
-    if "promo_code" not in existing_cols:
-        alter_statements.append("ALTER TABLE orders ADD COLUMN promo_code VARCHAR(40)")
-    if "discount_amount" not in existing_cols:
-        alter_statements.append("ALTER TABLE orders ADD COLUMN discount_amount INTEGER DEFAULT 0 NOT NULL")
+    if "orders" in table_names:
+        existing_cols = {col["name"] for col in inspector.get_columns("orders")}
+        if "cancel_reason" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN cancel_reason TEXT")
+        if "refunded_amount" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN refunded_amount INTEGER DEFAULT 0 NOT NULL")
+        if "cancelled_at" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN cancelled_at TIMESTAMP")
+        if "customer_id" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN customer_id INTEGER")
+        if "subtotal_amount" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN subtotal_amount INTEGER DEFAULT 0 NOT NULL")
+        if "promo_code" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN promo_code VARCHAR(40)")
+        if "discount_amount" not in existing_cols:
+            alter_statements.append("ALTER TABLE orders ADD COLUMN discount_amount INTEGER DEFAULT 0 NOT NULL")
+
+    if "products" in table_names:
+        prod_cols = {col["name"] for col in inspector.get_columns("products")}
+        if "allergens" not in prod_cols:
+            alter_statements.append("ALTER TABLE products ADD COLUMN allergens TEXT")
+        if "variants_json" not in prod_cols:
+            alter_statements.append("ALTER TABLE products ADD COLUMN variants_json TEXT")
 
     if alter_statements:
         with migration_engine.begin() as conn:
             for stmt in alter_statements:
                 conn.execute(text(stmt))
-        logger.info("Applied schema upgrades for orders columns.")
+        logger.info("Applied schema upgrades for existing tables.")
 
 
 _initialized = False

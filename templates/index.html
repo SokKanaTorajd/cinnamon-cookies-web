@@ -235,37 +235,73 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
           <template x-for="product in filteredProducts" :key="product.id">
             <article class="bg-white/90 rounded-2xl overflow-hidden border border-espresso/10 shadow-warm flex flex-col hover:-translate-y-0.5 transition duration-200">
-              <div class="relative aspect-[4/3] bg-beige overflow-hidden">
+              <div
+                @click="openQuickView(product)"
+                class="relative aspect-[4/3] bg-beige overflow-hidden cursor-pointer group"
+                title="Klik untuk lihat detail & pilihan varian"
+              >
                 <img
                   :src="product.image_url"
                   :alt="product.name"
-                  class="w-full h-full object-cover hover:scale-105 transition duration-500"
+                  class="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                   loading="lazy"
                 >
                 <span
                   x-text="product.category"
                   class="absolute top-3 left-3 bg-cream/95 text-espresso text-xs font-semibold px-3 py-1 rounded-full border border-espresso/10"
                 ></span>
+                <span
+                  x-show="product.variants && product.variants.length > 0"
+                  x-cloak
+                  x-text="product.variants.length + ' Varian'"
+                  class="absolute top-3 right-3 bg-cinnamon/90 text-cream text-[11px] font-bold px-2.5 py-1 rounded-full shadow-xs"
+                ></span>
               </div>
 
               <div class="p-5 flex-1 flex flex-col">
                 <div class="flex items-start justify-between gap-2">
-                  <h3 class="font-display font-bold text-xl text-espresso leading-snug" x-text="product.name"></h3>
+                  <button
+                    type="button"
+                    @click="openQuickView(product)"
+                    class="text-left font-display font-bold text-xl text-espresso hover:text-cinnamon leading-snug transition"
+                    x-text="product.name"
+                  ></button>
                 </div>
                 <p class="text-xs font-semibold text-cinnamon mt-1" x-text="product.weight_info"></p>
                 <p class="text-sm text-espresso-muted mt-2.5 leading-relaxed flex-1" x-text="product.description"></p>
+                <p
+                  x-show="product.allergens"
+                  x-cloak
+                  class="text-[11px] text-espresso-muted/90 mt-2 bg-beige/70 rounded-lg px-2.5 py-1 border border-espresso/5"
+                  x-text="product.allergens"
+                ></p>
 
                 <div class="mt-5 pt-4 border-t border-espresso/10 flex items-center justify-between gap-3">
                   <div>
-                    <span class="text-[11px] uppercase tracking-wider text-espresso-muted block">Harga</span>
-                    <span class="font-bold text-lg text-espresso" x-text="formatRupiah(product.price)"></span>
+                    <span class="text-[11px] uppercase tracking-wider text-espresso-muted block" x-text="(product.variants && product.variants.length > 0) ? 'Mulai dari' : 'Harga'"></span>
+                    <span class="font-bold text-lg text-espresso" x-text="formatRupiah(getProductMinPrice(product))"></span>
                   </div>
 
-                  <!-- Add / Quantity Stepper -->
-                  <template x-if="getQty(product.id) === 0">
+                  <!-- Products with variants open Quick-View selector; single-price products use instant stepper -->
+                  <template x-if="product.variants && product.variants.length > 0">
                     <button
                       type="button"
-                      @click="addToCart(product)"
+                      @click="openQuickView(product)"
+                      class="inline-flex items-center gap-1.5 bg-cinnamon hover:bg-cinnamon-dark text-cream px-4 py-2.5 rounded-xl text-sm font-semibold transition active:scale-95"
+                    >
+                      <span>Pilih Varian</span>
+                      <span
+                        x-show="getProductTotalQty(product.id) > 0"
+                        x-text="'(' + getProductTotalQty(product.id) + ')'"
+                        class="text-caramel-light font-bold"
+                      ></span>
+                    </button>
+                  </template>
+
+                  <template x-if="!(product.variants && product.variants.length > 0) && getQty(product.id, null) === 0">
+                    <button
+                      type="button"
+                      @click="addToCart(product, null)"
                       class="inline-flex items-center gap-1.5 bg-cinnamon hover:bg-cinnamon-dark text-cream px-4 py-2.5 rounded-xl text-sm font-semibold transition active:scale-95"
                     >
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
@@ -273,18 +309,18 @@
                     </button>
                   </template>
 
-                  <template x-if="getQty(product.id) > 0">
+                  <template x-if="!(product.variants && product.variants.length > 0) && getQty(product.id, null) > 0">
                     <div class="inline-flex items-center bg-beige rounded-xl border border-cinnamon/25 p-1">
                       <button
                         type="button"
-                        @click="decrementItem(product.id)"
+                        @click="decrementItem(makeCartKey(product.id, null))"
                         class="w-8 h-8 rounded-lg flex items-center justify-center text-espresso hover:bg-white font-bold transition"
                         aria-label="Kurangi jumlah"
                       >&minus;</button>
-                      <span class="w-8 text-center font-bold text-sm text-espresso" x-text="getQty(product.id)"></span>
+                      <span class="w-8 text-center font-bold text-sm text-espresso" x-text="getQty(product.id, null)"></span>
                       <button
                         type="button"
-                        @click="addToCart(product)"
+                        @click="addToCart(product, null)"
                         class="w-8 h-8 rounded-lg flex items-center justify-center bg-cinnamon text-cream hover:bg-cinnamon-dark font-bold transition"
                         aria-label="Tambah jumlah"
                       >+</button>
@@ -660,18 +696,19 @@
         <template x-if="cart.length > 0">
           <div class="space-y-6">
             <div class="space-y-3">
-              <template x-for="item in cart" :key="item.product_id">
+              <template x-for="item in cart" :key="item.cart_key">
                 <div class="bg-white rounded-xl p-3.5 border border-espresso/10 flex items-center gap-3">
                   <img :src="item.image_url" :alt="item.name" class="w-14 h-14 rounded-lg object-cover shrink-0 bg-beige">
                   <div class="flex-1 min-w-0">
                     <p class="font-semibold text-sm text-espresso truncate" x-text="item.name"></p>
+                    <p x-show="item.variant_label" x-cloak class="text-[11px] font-bold text-cinnamon truncate" x-text="'Varian: ' + item.variant_label"></p>
                     <p class="text-xs text-espresso-muted" x-text="formatRupiah(item.price) + ' / ' + item.weight_info"></p>
                     <p class="text-xs font-bold text-cinnamon mt-0.5" x-text="formatRupiah(item.price * item.quantity)"></p>
                   </div>
                   <div class="flex items-center gap-1.5">
-                    <button type="button" @click="decrementItem(item.product_id)" class="w-7 h-7 rounded-lg bg-beige hover:bg-caramel/30 font-bold text-sm">&minus;</button>
+                    <button type="button" @click="decrementItem(item.cart_key)" class="w-7 h-7 rounded-lg bg-beige hover:bg-caramel/30 font-bold text-sm">&minus;</button>
                     <span class="w-6 text-center text-sm font-bold" x-text="item.quantity"></span>
-                    <button type="button" @click="incrementItem(item.product_id)" class="w-7 h-7 rounded-lg bg-cinnamon text-cream hover:bg-cinnamon-dark font-bold text-sm">+</button>
+                    <button type="button" @click="incrementItem(item.cart_key)" class="w-7 h-7 rounded-lg bg-cinnamon text-cream hover:bg-cinnamon-dark font-bold text-sm">+</button>
                   </div>
                 </div>
               </template>
@@ -775,6 +812,14 @@
                 </div>
               </div>
 
+              <!-- Live PO Blackout / Full Slot Date Warning -->
+              <div
+                x-show="deliveryDateWarning"
+                x-cloak
+                class="rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-semibold text-red-800"
+                x-text="deliveryDateWarning"
+              ></div>
+
               <div>
                 <label for="delivery_method" class="block text-xs font-semibold text-espresso mb-1">Metode Pengiriman <span class="text-red-600">*</span></label>
                 <select
@@ -786,6 +831,13 @@
                   <option value="{{ method }}">{{ method }}</option>
                   {% endfor %}
                 </select>
+                <p
+                  x-show="form.delivery_method !== 'Ambil di Tempat'"
+                  x-cloak
+                  class="mt-1.5 text-[11px] text-espresso-muted bg-beige/80 rounded-lg px-2.5 py-1.5 border border-espresso/10 leading-relaxed"
+                >
+                  <strong>Info Ongkir:</strong> Harga kue belum termasuk ongkos kirim. Estimasi Kurir Lokal Situbondo mulai Rp 5.000&ndash;Rp 15.000 (atau tarif ekspedisi luar kota) akan dikonfirmasi Admin via WhatsApp.
+                </p>
               </div>
 
               <div>
@@ -882,6 +934,84 @@
           </div>
         </template>
       </div>
+    </div>
+  </div>
+
+  <!-- Product Quick-View & Variant Selector Modal -->
+  <div
+    x-show="quickView.open && quickView.product"
+    x-cloak
+    class="fixed inset-0 z-50 flex items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Detail Produk"
+  >
+    <div @click="quickView.open = false" class="fixed inset-0 bg-espresso/55 backdrop-blur-xs"></div>
+    <div
+      x-show="quickView.open && quickView.product"
+      x-transition
+      class="relative w-full max-w-lg bg-cream rounded-3xl shadow-2xl border border-espresso/15 overflow-hidden max-h-[90vh] flex flex-col"
+    >
+      <template x-if="quickView.product">
+        <div class="flex flex-col overflow-hidden">
+          <div class="relative aspect-[16/10] bg-beige shrink-0">
+            <img :src="quickView.product.image_url" :alt="quickView.product.name" class="w-full h-full object-cover">
+            <button
+              type="button"
+              @click="quickView.open = false"
+              class="absolute top-3 right-3 w-9 h-9 rounded-full bg-cream/95 hover:bg-white text-espresso font-bold shadow-sm flex items-center justify-center"
+              aria-label="Tutup detail produk"
+            >&times;</button>
+            <span class="absolute top-3 left-3 bg-cream/95 text-espresso text-xs font-bold px-3 py-1 rounded-full border border-espresso/10" x-text="quickView.product.category"></span>
+          </div>
+
+          <div class="p-6 overflow-y-auto space-y-4">
+            <div>
+              <h3 class="font-display font-bold text-2xl text-espresso" x-text="quickView.product.name"></h3>
+              <p class="text-xs font-semibold text-cinnamon mt-1" x-text="quickView.product.weight_info"></p>
+            </div>
+
+            <p class="text-sm text-espresso-muted leading-relaxed" x-text="quickView.product.description"></p>
+
+            <div x-show="quickView.product.allergens" x-cloak class="rounded-xl bg-beige/80 border border-espresso/10 p-3 text-xs text-espresso">
+              <p class="font-bold text-cinnamon mb-0.5">Info Komposisi &amp; Alergen</p>
+              <p x-text="quickView.product.allergens"></p>
+            </div>
+
+            <!-- Variant Selection -->
+            <div x-show="quickView.product.variants && quickView.product.variants.length > 0" x-cloak class="space-y-2">
+              <p class="text-xs font-bold text-espresso">Pilih Varian:</p>
+              <div class="grid grid-cols-1 gap-2">
+                <template x-for="v in quickView.product.variants" :key="v.label">
+                  <button
+                    type="button"
+                    @click="quickView.selectedVariant = v"
+                    :class="quickView.selectedVariant && quickView.selectedVariant.label === v.label ? 'border-cinnamon bg-beige ring-2 ring-cinnamon/20' : 'border-espresso/15 bg-white hover:bg-beige/40'"
+                    class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left text-sm transition"
+                  >
+                    <span class="font-semibold text-espresso" x-text="v.label"></span>
+                    <span class="font-bold text-cinnamon" x-text="formatRupiah(v.price)"></span>
+                  </button>
+                </template>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-espresso/10 flex items-center justify-between gap-4">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider text-espresso-muted block">Harga Dipilih</span>
+                <span class="font-bold text-xl text-espresso" x-text="formatRupiah(quickView.selectedVariant ? quickView.selectedVariant.price : quickView.product.price)"></span>
+              </div>
+              <button
+                type="button"
+                @click="addQuickViewToCart()"
+                class="px-5 py-3 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-bold text-sm shadow-warm transition"
+              >
+                + Tambah ke Keranjang
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
     </div>
   </div>
 
@@ -1054,6 +1184,8 @@
 <script>
   const CATALOG_PRODUCTS = {{ products_json | tojson }};
   const DEFAULT_DELIVERY_DATE = {{ default_delivery_iso | tojson }};
+  const PO_BLACKOUT_DATES = {{ po_blackout_dates_json | tojson }};
+  const PO_FULL_DATES = {{ po_full_dates_json | tojson }};
 
   function storefrontApp() {
     return {
@@ -1106,6 +1238,11 @@
       cartOpen: false,
       submitting: false,
       errorMessage: '',
+      quickView: {
+        open: false,
+        product: null,
+        selectedVariant: null,
+      },
       promo: {
         input: '',
         appliedCode: '',
@@ -1127,7 +1264,7 @@
 
       init() {
         try {
-          const saved = localStorage.getItem('cinnamon_cart_v1');
+          const saved = localStorage.getItem('cinnamon_cart_v2') || localStorage.getItem('cinnamon_cart_v1');
           if (saved) {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed)) {
@@ -1136,10 +1273,14 @@
                 .filter(it => validMap.has(it.product_id) && it.quantity >= 1)
                 .map(it => {
                   const p = validMap.get(it.product_id);
+                  const vLabel = it.variant_label || null;
+                  const matchedVar = vLabel && p.variants ? p.variants.find(v => v.label === vLabel) : null;
                   return {
+                    cart_key: this.makeCartKey(p.id, matchedVar ? matchedVar.label : null),
                     product_id: p.id,
+                    variant_label: matchedVar ? matchedVar.label : null,
                     name: p.name,
-                    price: p.price,
+                    price: matchedVar ? matchedVar.price : p.price,
                     weight_info: p.weight_info,
                     image_url: p.image_url,
                     quantity: Math.min(100, parseInt(it.quantity, 10) || 1),
@@ -1150,10 +1291,45 @@
         } catch (_) {}
       },
 
+      makeCartKey(productId, variantLabel) {
+        return String(productId) + '::' + (variantLabel || '');
+      },
+
       saveCart() {
         try {
-          localStorage.setItem('cinnamon_cart_v1', JSON.stringify(this.cart));
+          localStorage.setItem('cinnamon_cart_v2', JSON.stringify(this.cart));
         } catch (_) {}
+      },
+
+      get deliveryDateWarning() {
+        const d = (this.form.delivery_date || '').trim();
+        if (!d) return '';
+        if (PO_BLACKOUT_DATES.includes(d)) {
+          return 'Maaf, dapur sedang libur pada tanggal yang dipilih. Silakan pilih tanggal lain.';
+        }
+        if (PO_FULL_DATES.includes(d)) {
+          return 'Maaf, kuota Pre-Order pada tanggal tersebut sudah penuh. Silakan pilih tanggal lain.';
+        }
+        return '';
+      },
+
+      getProductMinPrice(product) {
+        if (product.variants && product.variants.length > 0) {
+          return Math.min(...product.variants.map(v => v.price));
+        }
+        return product.price;
+      },
+
+      openQuickView(product) {
+        this.quickView.product = product;
+        this.quickView.selectedVariant = (product.variants && product.variants.length > 0) ? product.variants[0] : null;
+        this.quickView.open = true;
+      },
+
+      addQuickViewToCart() {
+        if (!this.quickView.product) return;
+        this.addToCart(this.quickView.product, this.quickView.selectedVariant);
+        this.quickView.open = false;
       },
 
       get filteredProducts() {
@@ -1216,7 +1392,11 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               code: code,
-              items: this.cart.map(i => ({ product_id: i.product_id, quantity: i.quantity })),
+              items: this.cart.map(i => ({
+                product_id: i.product_id,
+                quantity: i.quantity,
+                variant_label: i.variant_label || null,
+              })),
             }),
           });
           const data = await res.json();
@@ -1237,20 +1417,30 @@
         }
       },
 
-      getQty(productId) {
-        const found = this.cart.find(i => i.product_id === productId);
+      getQty(productId, variantLabel = null) {
+        const key = this.makeCartKey(productId, variantLabel);
+        const found = this.cart.find(i => i.cart_key === key);
         return found ? found.quantity : 0;
       },
 
-      addToCart(product) {
-        const existing = this.cart.find(i => i.product_id === product.id);
+      getProductTotalQty(productId) {
+        return this.cart.filter(i => i.product_id === productId).reduce((sum, i) => sum + i.quantity, 0);
+      },
+
+      addToCart(product, variant = null) {
+        const vLabel = variant ? variant.label : null;
+        const unitPrice = variant ? variant.price : product.price;
+        const key = this.makeCartKey(product.id, vLabel);
+        const existing = this.cart.find(i => i.cart_key === key);
         if (existing) {
           if (existing.quantity < 100) existing.quantity += 1;
         } else {
           this.cart.push({
+            cart_key: key,
             product_id: product.id,
+            variant_label: vLabel,
             name: product.name,
-            price: product.price,
+            price: unitPrice,
             weight_info: product.weight_info,
             image_url: product.image_url,
             quantity: 1,
@@ -1260,8 +1450,8 @@
         if (this.promo.appliedCode) this.applyPromo();
       },
 
-      incrementItem(productId) {
-        const item = this.cart.find(i => i.product_id === productId);
+      incrementItem(cartKey) {
+        const item = this.cart.find(i => i.cart_key === cartKey);
         if (item && item.quantity < 100) {
           item.quantity += 1;
           this.saveCart();
@@ -1269,8 +1459,8 @@
         }
       },
 
-      decrementItem(productId) {
-        const idx = this.cart.findIndex(i => i.product_id === productId);
+      decrementItem(cartKey) {
+        const idx = this.cart.findIndex(i => i.cart_key === cartKey);
         if (idx === -1) return;
         if (this.cart[idx].quantity > 1) {
           this.cart[idx].quantity -= 1;
@@ -1386,6 +1576,7 @@
             items: this.cart.map(i => ({
               product_id: i.product_id,
               quantity: i.quantity,
+              variant_label: i.variant_label || null,
             })),
           };
 

@@ -74,3 +74,14 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #7C4D2B;
 }
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

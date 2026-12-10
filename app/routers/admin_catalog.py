@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
 from fastapi.responses import RedirectResponse
@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Category, Product
 from app.security import verify_csrf_token
-from app.services.media_service import save_uploaded_image
-from app.utils import is_safe_image_url
+from app.services.media_service import cleanup_unused_media_asset, save_uploaded_image
+from app.utils import is_safe_image_url, serialize_product_variants
 from app.web import admin_redirect, require_admin_session
 
 router = APIRouter(tags=["admin-catalog"])
@@ -128,6 +128,9 @@ async def admin_create_product(
     weight_info: str = Form(...),
     price: int = Form(...),
     description: str = Form(...),
+    allergens: str = Form(default=""),
+    variant_label: List[str] = Form(default=[]),
+    variant_price: List[str] = Form(default=[]),
     is_available: Optional[str] = Form(default="1"),
     image_url: str = Form(default=""),
     image_file: Optional[UploadFile] = File(default=None),
@@ -183,6 +186,8 @@ async def admin_create_product(
         weight_info=clean_weight,
         price=int(price),
         description=clean_desc,
+        allergens=allergens.strip()[:400] or None,
+        variants_json=serialize_product_variants(variant_label, variant_price),
         image_url=final_image_url,
         is_available=(is_available in ("1", "true", "on", "yes")),
     )
@@ -201,12 +206,15 @@ async def admin_update_product(
     weight_info: str = Form(...),
     price: int = Form(...),
     description: str = Form(...),
+    allergens: str = Form(default=""),
+    variant_label: List[str] = Form(default=[]),
+    variant_price: List[str] = Form(default=[]),
     is_available: Optional[str] = Form(default=None),
     image_url: str = Form(default=""),
     image_file: Optional[UploadFile] = File(default=None),
     db: Session = Depends(get_db),
 ):
-    """Update product details and optionally replace its photo."""
+    """Update product details, variants, allergens, and optionally replace its photo (cleaning orphan assets)."""
     session_data = require_admin_session(request)
     if session_data is None:
         return RedirectResponse(url="/admin/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -230,6 +238,7 @@ async def admin_update_product(
     ):
         return admin_redirect(section="katalog", msg="invalid_action")
 
+    old_image_url = product.image_url
     try:
         uploaded_url = await save_uploaded_image(image_file, db)
     except ValueError:
@@ -255,7 +264,13 @@ async def admin_update_product(
     product.weight_info = clean_weight
     product.price = int(price)
     product.description = clean_desc
+    product.allergens = allergens.strip()[:400] or None
+    product.variants_json = serialize_product_variants(variant_label, variant_price)
     product.is_available = is_available in ("1", "true", "on", "yes")
+
+    if old_image_url != product.image_url:
+        cleanup_unused_media_asset(db, old_image_url, exclude_product_id=product.id)
+
     db.commit()
     return admin_redirect(section="katalog", msg="product_updated")
 
@@ -301,6 +316,10 @@ def admin_delete_product(
     if product is None:
         return admin_redirect(section="katalog", msg="invalid_action")
 
+    old_image_url = product.image_url
+    product_id_val = product.id
     db.delete(product)
+    db.flush()
+    cleanup_unused_media_asset(db, old_image_url, exclude_product_id=product_id_val)
     db.commit()
     return admin_redirect(section="katalog", msg="product_deleted")

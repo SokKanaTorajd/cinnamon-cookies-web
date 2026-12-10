@@ -5,6 +5,7 @@
 {% block body %}
 {% set section_titles = {
   'pesanan': 'Pesanan & Produksi',
+  'produksi': 'Jadwal Baking (Kitchen Sheet)',
   'katalog': 'Katalog & Kategori (Mini CMS)',
   'promo': 'Promo & Diskon',
   'pelanggan': 'Data Pelanggan & Riwayat',
@@ -89,6 +90,24 @@
         <span x-show="!sidebarCollapsed" x-cloak class="flex-1 truncate">Pesanan &amp; Produksi</span>
         <span x-show="!sidebarCollapsed" x-cloak class="px-1.5 py-0.5 rounded-full text-[11px] font-bold {% if active_section == 'pesanan' %}bg-espresso/15 text-espresso{% else %}bg-cream/15 text-cream{% endif %}">
           {{ section_counts.pesanan }}
+        </span>
+      </a>
+
+      <!-- 1B. Jadwal Baking / Kitchen Sheet -->
+      <a
+        href="/admin?section=produksi"
+        title="Jadwal Baking (Kitchen Sheet)"
+        :class="sidebarCollapsed ? 'lg:justify-center lg:px-2' : 'px-3'"
+        class="flex items-center gap-3 py-2.5 rounded-xl text-sm font-semibold transition relative
+          {% if active_section == 'produksi' %}bg-caramel text-espresso font-bold shadow-xs{% else %}text-cream/85 hover:bg-cream/10 hover:text-cream{% endif %}"
+      >
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z"/>
+        </svg>
+        <span x-show="!sidebarCollapsed" x-cloak class="flex-1 truncate">Jadwal Baking</span>
+        <span x-show="!sidebarCollapsed" x-cloak class="px-1.5 py-0.5 rounded-full text-[11px] font-bold {% if active_section == 'produksi' %}bg-espresso/15 text-espresso{% else %}bg-cream/15 text-cream{% endif %}">
+          {{ section_counts.produksi }}
         </span>
       </a>
 
@@ -283,6 +302,8 @@
       <!-- Modular Active Section View -->
       {% if active_section == 'pesanan' %}
         {% include "admin/_section_pesanan.html" %}
+      {% elif active_section == 'produksi' %}
+        {% include "admin/_section_produksi.html" %}
       {% elif active_section == 'katalog' %}
         {% include "admin/_section_katalog.html" %}
       {% elif active_section == 'promo' %}
@@ -342,6 +363,16 @@
         rows: [{ product_id: ADMIN_PRODUCTS.length ? ADMIN_PRODUCTS[0].id : 1, quantity: 1 }],
       },
 
+      editOrderModal: {
+        open: false,
+        order_code: '',
+        customer_name: '',
+        delivery_date: '',
+        delivery_method: 'Ambil di Tempat',
+        delivery_address: '',
+        notes: '',
+      },
+
       productModal: {
         open: false,
         mode: 'create',
@@ -351,8 +382,11 @@
         weight_info: '',
         price: 85000,
         description: '',
+        allergens: '',
+        variants: [],
         image_url: '/static/images/hero_bakery.jpg',
         preview_url: '',
+        compress_note: '',
         is_available: true,
       },
 
@@ -467,6 +501,18 @@
         }, 0);
       },
 
+      openEditOrderModal(info) {
+        this.editOrderModal = {
+          open: true,
+          order_code: info.order_code,
+          customer_name: info.customer_name,
+          delivery_date: info.delivery_date,
+          delivery_method: info.delivery_method,
+          delivery_address: info.delivery_address || '',
+          notes: info.notes || '',
+        };
+      },
+
       openCreateProductModal() {
         this.productModal = {
           open: true,
@@ -477,13 +523,20 @@
           weight_info: '',
           price: 85000,
           description: '',
+          allergens: '',
+          variants: [],
           image_url: '/static/images/hero_bakery.jpg',
           preview_url: '',
+          compress_note: '',
           is_available: true,
         };
       },
 
       openEditProductModal(p) {
+        let parsedVariants = [];
+        try {
+          if (p.variants_json) parsedVariants = JSON.parse(p.variants_json) || [];
+        } catch (_) {}
         this.productModal = {
           open: true,
           mode: 'edit',
@@ -493,21 +546,68 @@
           weight_info: p.weight_info,
           price: p.price,
           description: p.description,
+          allergens: p.allergens || '',
+          variants: Array.isArray(parsedVariants) ? parsedVariants.map(v => ({ label: v.label, price: v.price })) : [],
           image_url: p.image_url,
           preview_url: '',
+          compress_note: '',
           is_available: Boolean(p.is_available),
         };
       },
 
+      addProductVariantRow() {
+        this.productModal.variants.push({ label: '', price: this.productModal.price || 85000 });
+      },
+
       handleProductPhotoChange(event) {
-        const file = event.target.files && event.target.files[0];
+        const input = event.target;
+        const file = input.files && input.files[0];
+        this.productModal.compress_note = '';
         if (!file) {
           this.productModal.preview_url = '';
           return;
         }
         const reader = new FileReader();
         reader.onload = (e) => {
-          this.productModal.preview_url = e.target.result;
+          const dataUrl = e.target.result;
+          this.productModal.preview_url = dataUrl;
+
+          // Automatically resize/compress large camera photos (> 400KB or > 1200px) on client canvas
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1200;
+            const needsResize = img.width > maxDim || img.height > maxDim;
+            const needsCompress = file.size > 400 * 1024;
+            if (!needsResize && !needsCompress) return;
+
+            let targetW = img.width;
+            let targetH = img.height;
+            if (needsResize) {
+              const scale = Math.min(maxDim / img.width, maxDim / img.height);
+              targetW = Math.round(img.width * scale);
+              targetH = Math.round(img.height * scale);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+
+            canvas.toBlob((blob) => {
+              if (!blob || blob.size >= file.size) return;
+              try {
+                const compressedName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+                const compressedFile = new File([blob], compressedName, { type: 'image/jpeg' });
+                const dt = new DataTransfer();
+                dt.items.add(compressedFile);
+                input.files = dt.files;
+                const origKb = Math.round(file.size / 1024);
+                const newKb = Math.round(blob.size / 1024);
+                this.productModal.compress_note = `Foto dikompresi otomatis (${origKb} KB → ${newKb} KB).`;
+              } catch (_) {}
+            }, 'image/jpeg', 0.82);
+          };
+          img.src = dataUrl;
         };
         reader.readAsDataURL(file);
       },

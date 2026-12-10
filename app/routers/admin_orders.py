@@ -9,7 +9,7 @@ from datetime import date
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Form, Query, Request, status
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
@@ -19,9 +19,9 @@ from app.schemas import clean_phone_number, today_wib
 from app.security import generate_order_code, sanitize_csv_cell, verify_csrf_token
 from app.services.date_filter import resolve_date_filter
 from app.services.order_service import compute_authoritative_items
-from app.services.promo_service import evaluate_promo, release_promo_usage
-from app.utils import format_datetime_wib, upsert_customer
-from app.web import admin_redirect, require_admin_session
+from app.services.promo_service import claim_promo_usage_atomic, evaluate_promo, release_promo_usage
+from app.utils import PAYMENT_STATUS_META, PRODUCTION_STATUS_META, format_datetime_wib, upsert_customer
+from app.web import admin_redirect, require_admin_session, templates
 
 router = APIRouter(tags=["admin-orders"])
 
@@ -309,10 +309,11 @@ def admin_create_manual_order(
         promo_eval = evaluate_promo(db, promo_code, subtotal_amount)
         if not promo_eval.valid or promo_eval.promo is None:
             return admin_redirect(msg="promo_invalid")
+        if not claim_promo_usage_atomic(db, promo_eval.promo.id):
+            return admin_redirect(msg="promo_invalid")
         applied_promo_code = promo_eval.promo.code
         discount_amount = promo_eval.discount_amount
         total_amount = promo_eval.final_total
-        promo_eval.promo.used_count += 1
 
     if initial_payment_status == "LUNAS":
         paid_amount = total_amount
@@ -365,6 +366,100 @@ def admin_create_manual_order(
     db.add(order)
     db.commit()
     return admin_redirect(tab="semua", msg="manual_created")
+
+
+@router.post("/admin/orders/{order_code}/edit")
+def admin_edit_order(
+    order_code: str,
+    request: Request,
+    csrf_token: str = Form(...),
+    delivery_date_str: str = Form(..., alias="delivery_date"),
+    delivery_method: str = Form(...),
+    delivery_address: str = Form(default=""),
+    notes: str = Form(default=""),
+    return_tab: str = Form(default="semua"),
+    period: str = Form(default="30d"),
+    date_from: str = Form(default=""),
+    date_to: str = Form(default=""),
+    db: Session = Depends(get_db),
+):
+    """Edit an existing non-cancelled order's delivery schedule, method, address, and notes."""
+    session_data = require_admin_session(request)
+    if session_data is None:
+        return RedirectResponse(url="/admin/login", status_code=status.HTTP_303_SEE_OTHER)
+    if not verify_csrf_token(session_data, csrf_token):
+        return admin_redirect(
+            tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="csrf_error"
+        )
+
+    order = db.execute(
+        select(Order).where(Order.order_code == order_code.strip().upper())
+    ).scalar_one_or_none()
+    if order is None or order.production_status == "DIBATALKAN":
+        return admin_redirect(
+            tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
+        )
+
+    if delivery_method not in DELIVERY_METHODS:
+        return admin_redirect(
+            tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
+        )
+
+    try:
+        parsed_date = date.fromisoformat(delivery_date_str.strip())
+    except ValueError:
+        return admin_redirect(
+            tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
+        )
+
+    addr_clean = delivery_address.strip()[:500]
+    if not addr_clean and delivery_method == "Ambil di Tempat":
+        addr_clean = "Ambil langsung di Dapur Cinnamon Cookies & Pastry, Situbondo"
+    if not addr_clean:
+        return admin_redirect(
+            tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="invalid_action"
+        )
+
+    order.delivery_date = parsed_date
+    order.delivery_method = delivery_method
+    order.delivery_address = addr_clean
+    order.notes = notes.strip()[:500] or None
+    db.commit()
+    return admin_redirect(
+        tab=return_tab, period=period, date_from=date_from, date_to=date_to, msg="order_updated"
+    )
+
+
+@router.get("/admin/orders/{order_code}/packing-slip", response_class=HTMLResponse)
+def admin_order_packing_slip(
+    order_code: str,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Printable kitchen & courier packing slip for an order (Admin authenticated)."""
+    session_data = require_admin_session(request)
+    if session_data is None:
+        return RedirectResponse(url="/admin/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    order = db.execute(
+        select(Order).where(Order.order_code == order_code.strip().upper())
+    ).scalar_one_or_none()
+    if order is None:
+        return admin_redirect(msg="invalid_action")
+
+    return templates.TemplateResponse(
+        request,
+        "admin/packing_slip.html",
+        {
+            "order": order,
+            "pay_meta": PAYMENT_STATUS_META.get(
+                order.payment_status, PAYMENT_STATUS_META["MENUNGGU_BAYAR"]
+            ),
+            "prod_meta": PRODUCTION_STATUS_META.get(
+                order.production_status, PRODUCTION_STATUS_META["MENUNGGU_KONFIRMASI"]
+            ),
+        },
+    )
 
 
 @router.get("/admin/export-csv")

@@ -291,8 +291,55 @@
         <textarea name="description" x-model="productModal.description" rows="3" required minlength="4" maxlength="1000" placeholder="Ceritakan bahan, rasa, dan keunggulan kue ini..." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm"></textarea>
       </div>
 
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Info Komposisi / Alergen (Opsional)</label>
+        <input type="text" name="allergens" x-model="productModal.allergens" maxlength="400" placeholder="Contoh: Mengandung Tepung Terigu (Gluten), Susu/Butter, Telur, Kacang Almond." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm">
+      </div>
+
+      <!-- Optional Product Variants (Authoritative Server-Side Pricing) -->
+      <div class="bg-beige/60 rounded-2xl p-4 border border-espresso/10 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="block text-xs font-bold text-espresso">Pilihan Varian &amp; Harga (Opsional)</span>
+            <span class="text-[11px] text-espresso-muted">Misal ukuran 250gr/500gr atau pilihan topping. Kosongkan jika hanya 1 harga.</span>
+          </div>
+          <button
+            type="button"
+            @click="addProductVariantRow()"
+            class="px-2.5 py-1 rounded-lg bg-cream border border-cinnamon/25 text-cinnamon text-xs font-bold hover:bg-white shrink-0"
+          >+ Varian</button>
+        </div>
+        <template x-for="(vr, idx) in productModal.variants" :key="idx">
+          <div class="flex items-center gap-2">
+            <input
+              type="text"
+              name="variant_label"
+              x-model="vr.label"
+              maxlength="80"
+              placeholder="Nama varian (mis. Topping Keju)"
+              class="flex-1 rounded-xl border border-espresso/20 bg-white px-3 py-2 text-xs sm:text-sm"
+            >
+            <input
+              type="number"
+              name="variant_price"
+              x-model="vr.price"
+              min="1000"
+              step="500"
+              placeholder="Harga Rp"
+              class="w-28 rounded-xl border border-espresso/20 bg-white px-2.5 py-2 text-xs sm:text-sm font-bold"
+            >
+            <button
+              type="button"
+              @click="productModal.variants.splice(idx, 1)"
+              class="w-8 h-8 rounded-lg bg-red-100 text-red-700 font-bold shrink-0"
+              title="Hapus varian"
+            >&times;</button>
+          </div>
+        </template>
+      </div>
+
       <div class="bg-beige/70 rounded-2xl p-4 border border-espresso/10 space-y-3">
-        <label class="block text-xs font-bold text-espresso">Foto Produk (JPG / PNG / WebP, maks. 3 MB)</label>
+        <label class="block text-xs font-bold text-espresso">Foto Produk (JPG / PNG / WebP, otomatis dikompresi agar ringan)</label>
         <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
           <img
             :src="productModal.preview_url || productModal.image_url || '/static/images/hero_bakery.jpg'"
@@ -308,8 +355,9 @@
               class="block w-full text-xs text-espresso file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-cinnamon file:text-cream hover:file:bg-cinnamon-dark cursor-pointer"
             >
             <p class="text-[11px] text-espresso-muted">
+              <span x-show="productModal.compress_note" x-text="productModal.compress_note" class="text-emerald-700 font-semibold block"></span>
               <span x-show="productModal.mode === 'edit'">Biarkan kosong jika tetap memakai foto saat ini.</span>
-              <span x-show="productModal.mode !== 'edit'">Pilih foto dari galeri HP atau komputer Anda.</span>
+              <span x-show="productModal.mode !== 'edit'">Foto dari kamera HP otomatis dikompresi sebelum diunggah.</span>
             </p>
           </div>
         </div>
@@ -630,6 +678,74 @@
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" @click="adminReviewModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
         <button type="submit" class="px-5 py-2.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-sm font-bold shadow-warm transition">Simpan Ulasan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 8: EDIT DETAIL PESANAN (JADWAL, METODE, ALAMAT, CATATAN)         -->
+<!-- ====================================================================== -->
+<div
+  x-show="editOrderModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Edit Pesanan"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="editOrderModal.open = false"></div>
+  <div class="relative w-full max-w-md bg-cream rounded-3xl shadow-2xl border border-espresso/15 overflow-hidden">
+    <div class="px-6 py-4 bg-beige border-b border-espresso/10 flex items-center justify-between">
+      <div>
+        <h2 class="font-display font-bold text-xl text-espresso">Edit Detail Pesanan</h2>
+        <p class="text-xs text-espresso-muted">
+          <strong x-text="editOrderModal.order_code"></strong> &middot; <span x-text="editOrderModal.customer_name"></span>
+        </p>
+      </div>
+      <button type="button" @click="editOrderModal.open = false" class="w-8 h-8 rounded-full bg-cream text-espresso font-bold">&times;</button>
+    </div>
+
+    <form
+      :action="'/admin/orders/' + editOrderModal.order_code + '/edit'"
+      method="post"
+      class="p-6 space-y-4"
+      @submit="if (!confirmModal.bypassing) { $event.preventDefault(); requestConfirm($event.target, 'Simpan Perubahan Pesanan?', 'Jadwal ambil/kirim, alamat, atau catatan pesanan ini akan langsung diperbarui dan tidak dapat di-undo.', 'Ya, Simpan Perubahan'); }"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="return_tab" value="{{ active_tab }}">
+      <input type="hidden" name="period" value="{{ date_filter.period }}">
+      <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+      <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Tanggal Ambil / Kirim</label>
+          <input type="date" name="delivery_date" x-model="editOrderModal.delivery_date" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Metode Pengiriman</label>
+          <select name="delivery_method" x-model="editOrderModal.delivery_method" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            {% for m in delivery_methods %}
+            <option value="{{ m }}">{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Alamat / Keterangan Pengambilan</label>
+        <textarea name="delivery_address" x-model="editOrderModal.delivery_address" rows="2" required maxlength="500" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Catatan Pesanan</label>
+        <input type="text" name="notes" x-model="editOrderModal.notes" maxlength="500" placeholder="Kartu ucapan, jam kirim, request khusus..." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm">
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" @click="editOrderModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-bold shadow-sm transition">Simpan Perubahan</button>
       </div>
     </form>
   </div>

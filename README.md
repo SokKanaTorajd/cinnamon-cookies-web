@@ -7,28 +7,30 @@ Aplikasi web *mobile-first* untuk **Cinnamon Cookies & Pastry** (*"Homemade, spe
 ## Fitur Utama
 
 ### 1. Storefront & Profil Usaha (`/`)
-- **Katalog Interaktif**: Filter kategori dinamis dari database (diletakkan rapi di bawah judul agar tidak terpotong), banner promo aktif, dan keranjang belanja reaktif (Alpine.js + `localStorage`).
+- **Katalog Interaktif, Quick-View, Varian & Alergen**: Filter kategori dinamis dari database (di bawah judul agar tidak terpotong), modal **Quick-View** dengan info komposisi/alergen, **pilihan varian produk** (harga tetap otoritatif di server), banner promo aktif, dan keranjang belanja reaktif (Alpine.js + `localStorage`).
 - **Trust Signals & Cerita Dapur**: Badge `Halal Certified`, `Terdaftar PIRT`, `Freshly Baked`, dan `Kirim Situbondo & Sekitarnya`.
-- **Ulasan Pelanggan & Moderasi**: Grid ulasan terverifikasi + tombol **"Tulis Ulasan Anda"** (`POST /api/reviews` dengan honeypot anti-spam). Ulasan baru masuk antrean persetujuan Admin terlebih dahulu sebelum tampil di web.
+- **Ulasan Pelanggan & Moderasi**: Grid ulasan terverifikasi + tombol **"Tulis Ulasan Anda"** (`POST /api/reviews` dengan honeypot & rate limit per IP). Ulasan baru masuk antrean persetujuan Admin terlebih dahulu sebelum tampil di web.
 - **Tanya Jawab (FAQ)**: Accordion interaktif seputar sistem PO, DP 50%, pengiriman luar kota, daya tahan kue, dan pelacakan pesanan.
 - **Footer Sosial Media**: Tautan bersih dengan ikon SVG (Instagram, TikTok, Shopee, WhatsApp Admin).
 
-### 2. Checkout Pre-Order, Promo & Pelacakan Publik (`/api/orders`, `/cek-pesanan`, `/order/{order_code}`)
-- **Promo & Diskon Server-Side**: Input kode voucher di keranjang (`POST /api/promos/validate`) dengan dukungan diskon persen (plus batas maksimum potongan), potongan nominal Rupiah, minimal belanja, masa berlaku WIB, dan kuota pemakaian.
-- **Pilihan Pembayaran DP 50% / Lunas (100%)**: Menghitung otomatis nominal DP dan sisa pelunasan H-1, lalu redirect ke *Magic Tracking Link* `/order/{order_code}` dengan tombol **Kirim Order & Bukti Transfer via WhatsApp**.
+### 2. Checkout Pre-Order, Kuota PO, Promo & Pelacakan Publik (`/api/orders`, `/cek-pesanan`, `/order/{order_code}`)
+- **Kuota PO Harian & Tanggal Libur**: Validasi otomatis tanggal libur dapur (*blackout dates*) dan batas slot PO harian, plus info estimasi ongkir Situbondo/luar kota di keranjang checkout.
+- **Promo & Diskon Server-Side (Atomic Quota)**: Input kode voucher di keranjang (`POST /api/promos/validate`) dengan dukungan diskon persen (plus batas maksimum potongan), potongan nominal Rupiah, minimal belanja, masa berlaku WIB, dan pengurangan kuota atomik anti *race condition*.
+- **Pilihan Pembayaran DP 50% / Lunas (100%) & Salin 1-Klik**: Menghitung otomatis nominal DP dan sisa pelunasan H-1, lalu redirect ke *Magic Tracking Link* `/order/{order_code}` dengan tombol **Salin Nominal**, **Salin No. Rekening** 1-klik, dan **Kirim Order & Bukti Transfer via WhatsApp**.
 - **Pelacakan Publik Aman (PII Masking)**: Cari lewat Kode Order atau Nomor WA; hanya menampilkan nama depan (`Siti ***`) dan nomor tersensor (`0812****890`). Alamat jalan lengkap tidak pernah dibuka ke publik.
 
 ### 3. Dashboard Admin "Mama-Friendly" & Mini CMS (`/admin`)
-- **Collapsible Left Sidebar** dengan ikon SVG (bisa di-minimize di desktop & slide-over drawer di mobile) berisi 6 menu utama:
+- **Collapsible Left Sidebar** dengan ikon SVG (bisa di-minimize di desktop & slide-over drawer di mobile) berisi **7 menu utama**:
   1. **Pesanan & Produksi**:
      - **6 Kartu KPI**: Uang Masuk Riil (*Net Cash = Paid - Refunded*), Sisa Piutang, Menunggu Verifikasi Transfer, Antrean Produksi Aktif, **Siap Packing & Kirim**, dan **Pesanan Selesai**.
      - **Filter Periode Tanggal** (default **30 Hari Terakhir** agar query tetap ringan; mendukung `7d`, `90d`, `Hari Ini`, `Pilih Tanggal` custom range, dan `Semua Waktu`).
-     - Aksi 1-klik: Konfirmasi DP 50%/Lunas, update tahap produksi, Tagih Pelunasan via WA, Tandai Lunas, Batalkan Pesanan (*Refund* / *DP Hangus*), `+ Tambah Order Manual`, dan **Export CSV** anti *CSV Formula Injection*.
-  2. **Katalog & Kategori (Mini CMS)**: Kelola kategori (tambah/ubah nama/hapus) serta tambah/edit/nonaktifkan/hapus produk lengkap dengan **upload foto** (JPG/PNG/WebP maks. 3 MB, tersimpan permanen di database agar aman di Vercel Serverless). Pagination **9 produk/halaman** (grid 3×3) di atas & bawah.
-  3. **Promo & Diskon**: CRUD kode voucher, status aktif/kedaluwarsa/kuota habis, dan toggle tampil di etalase.
-  4. **Data Pelanggan & Riwayat Order (CRM)**: Pelanggan dari checkout website maupun order manual otomatis tersimpan (disatukan berdasarkan nomor WA `08...`/`628...`), bisa tambah/edit pelanggan manual, lihat **Riwayat Order** lengkap, chat WA, dan `+ Buat Order` langsung terisi otomatis.
-  5. **Ulasan Pelanggan**: Moderasi ulasan baru (*Menunggu Persetujuan* → *Setujui & Tampilkan di Web*, *Sembunyikan*, *Hapus*, atau tambah testimoni manual dari WA/IG).
-  6. **Pengaturan & PIN**: Ganti PIN login Admin (dienkripsi **PBKDF2-HMAC-SHA256** di database) dan ubah teks banner Pre-Order halaman utama.
+     - Aksi 1-klik: Konfirmasi DP 50%/Lunas, update tahap produksi, Tagih Pelunasan via WA, Tandai Lunas, **Edit Order** (ubah jadwal/metode/alamat/catatan), **Slip Packing** siap cetak, Batalkan Pesanan (*Refund* / *DP Hangus*), `+ Tambah Order Manual`, dan **Export CSV** anti *CSV Formula Injection*.
+  2. **Jadwal Baking (Kitchen Sheet)**: Rekap otomatis total kue/varian yang harus dipanggang berdasarkan tanggal ambil/kirim (`Hari Ini`, `Besok`, `3 Hari`, `7 Hari`, atau pilih tanggal), lengkap dengan tombol **Cetak Kitchen Sheet** dan **Cetak Slip Packing** per pesanan (`/admin/orders/{code}/packing-slip`).
+  3. **Katalog & Kategori (Mini CMS)**: Kelola kategori (tambah/ubah nama/hapus) serta tambah/edit/nonaktifkan/hapus produk lengkap dengan **varian & harga**, **info alergen**, **upload foto** (JPG/PNG/WebP dengan **kompresi otomatis di browser** + *auto-cleanup* foto lama agar DB Neon tetap hemat). Pagination **9 produk/halaman** (grid 3×3) di atas & bawah.
+  4. **Promo & Diskon**: CRUD kode voucher, status aktif/kedaluwarsa/kuota habis, dan toggle tampil di etalase.
+  5. **Data Pelanggan & Riwayat Order (CRM)**: Pelanggan dari checkout website maupun order manual otomatis tersimpan (disatukan berdasarkan nomor WA `08...`/`628...`), bisa tambah/edit pelanggan manual, lihat **Riwayat Order** lengkap, chat WA, dan `+ Buat Order` langsung terisi otomatis.
+  6. **Ulasan Pelanggan**: Moderasi ulasan baru (*Menunggu Persetujuan* → *Setujui & Tampilkan di Web*, *Sembunyikan*, *Hapus*, atau tambah testimoni manual dari WA/IG).
+  7. **Pengaturan & PIN**: Ganti PIN login Admin (dienkripsi **PBKDF2-HMAC-SHA256** di database), ubah teks banner Pre-Order halaman utama, serta atur **Kuota PO Harian & Tanggal Libur Dapur**.
 - **UX Aman**: Pagination atas & bawah (**10 data/halaman** untuk tabel/daftar, **9 produk/halaman** untuk katalog) serta **Pop-up Konfirmasi Merah** (*tidak bisa di-undo*) untuk setiap aksi hapus, nonaktifkan, edit, pembatalan, dan ganti PIN.
 
 ---
@@ -70,10 +72,12 @@ cinnamon-cookies-web/
 │   ├── services/                     # Logika bisnis inti (terpisah dari HTTP/Router)
 │   │   ├── pagination.py             # Helper SQL COUNT + LIMIT/OFFSET & PaginationMeta
 │   │   ├── date_filter.py            # Parser periode tanggal WIB -> batas UTC (default 30 hari)
-│   │   ├── order_service.py          # Harga otoritatif server-side, 6 KPI, & view model order
-│   │   ├── promo_service.py          # Validasi aturan promo, hitung diskon, & kembalikan kuota
+│   │   ├── order_service.py          # Harga & varian server-side, 6 KPI, & view model order
+│   │   ├── production_service.py     # Rekap Jadwal Baking (Kitchen Sheet) per tanggal kirim
+│   │   ├── schedule_service.py       # Kuota PO harian & tanggal libur dapur (blackout dates)
+│   │   ├── promo_service.py          # Validasi promo, atomic SQL quota claim, & release kuota
 │   │   ├── customer_service.py       # Agregasi riwayat order & total belanja pelanggan
-│   │   └── media_service.py          # Validasi magic-bytes foto (JPG/PNG/WebP) & simpan ke DB
+│   │   └── media_service.py          # Validasi magic-bytes foto + auto-cleanup aset orphan
 │   ├── routers/                      # Endpoint HTTP tipis per fitur (Controller)
 │   │   ├── storefront.py             # GET /, GET /media/{id}, POST /api/reviews, POST /api/promos/validate
 │   │   ├── orders.py                 # POST /api/orders, GET /cek-pesanan, GET /order/{order_code}
@@ -96,10 +100,14 @@ cinnamon-cookies-web/
 │   ├── admin_dashboard.html          # Shell sidebar collapsible + top bar
 │   └── admin/                        # Partial template per section, pagination, filter, & modal
 ├── static/                           # CSS kustom & foto starter
-└── tests/                            # Modular pytest suite per domain
+├── alembic/                          # Migrasi skema database terstruktur (Neon direct URL)
+├── alembic.ini
+└── tests/                            # Modular pytest suite per domain (17 tests)
     ├── conftest.py                   # Setup SQLite terisolasi & helper login/CSRF
     ├── test_storefront_and_security.py
     ├── test_orders_and_kpis.py
+    ├── test_production_and_edit_order.py
+    ├── test_variants_schedule_and_hardening.py
     ├── test_admin_cms_catalog.py
     ├── test_admin_customers.py
     ├── test_admin_reviews.py

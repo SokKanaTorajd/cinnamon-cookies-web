@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -17,7 +17,76 @@ from app.utils import (
     build_admin_pelunasan_wa_url,
     build_admin_update_wa_url,
     is_unpaid_over_24h,
+    parse_product_variants,
 )
+
+
+def compute_authoritative_line_items(
+    db: Session,
+    raw_items: Sequence[Tuple[int, int, Optional[str]]],
+    *,
+    require_available: bool = True,
+) -> Tuple[List[OrderItem], int]:
+    """Fetch authoritative product & variant prices from DB and build OrderItem snapshots."""
+    aggregated: Dict[Tuple[int, Optional[str]], int] = {}
+    total_qty_per_product: Dict[int, int] = {}
+    for pid, qty, vlabel in raw_items:
+        norm_label = " ".join(vlabel.strip().split()) if vlabel and vlabel.strip() else None
+        key = (int(pid), norm_label)
+        aggregated[key] = aggregated.get(key, 0) + int(qty)
+        total_qty_per_product[int(pid)] = total_qty_per_product.get(int(pid), 0) + int(qty)
+        if total_qty_per_product[int(pid)] > 100:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Jumlah pesanan maksimal 100 item per produk.",
+            )
+
+    product_ids = list(total_qty_per_product.keys())
+    stmt = select(Product).where(Product.id.in_(product_ids))
+    if require_available:
+        stmt = stmt.where(Product.is_available.is_(True))
+
+    db_products = db.execute(stmt).scalars().all()
+    product_map = {p.id: p for p in db_products}
+    if len(product_map) != len(product_ids):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Salah satu produk di keranjang sedang tidak tersedia. Mohon muat ulang halaman.",
+        )
+
+    order_items: List[OrderItem] = []
+    subtotal_amount = 0
+    for (pid, variant_label), qty in aggregated.items():
+        product = product_map[pid]
+        variants = parse_product_variants(getattr(product, "variants_json", None))
+        unit_price = product.price
+        display_name = product.name
+
+        if variant_label:
+            matched = next(
+                (v for v in variants if v["label"].lower() == variant_label.lower()),
+                None,
+            )
+            if matched is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Varian '{variant_label}' untuk {product.name} tidak tersedia.",
+                )
+            unit_price = int(matched["price"])
+            display_name = f"{product.name} ({matched['label']})"
+
+        line_sub = unit_price * qty
+        subtotal_amount += line_sub
+        order_items.append(
+            OrderItem(
+                product_name=display_name,
+                unit_price=unit_price,
+                quantity=qty,
+                subtotal=line_sub,
+            )
+        )
+
+    return order_items, subtotal_amount
 
 
 def compute_authoritative_items(
@@ -26,35 +95,9 @@ def compute_authoritative_items(
     *,
     require_available: bool = True,
 ) -> Tuple[List[OrderItem], int]:
-    """Fetch authoritative prices from DB and build OrderItem snapshots + subtotal."""
-    stmt = select(Product).where(Product.id.in_(list(qty_by_product.keys())))
-    if require_available:
-        stmt = stmt.where(Product.is_available.is_(True))
-
-    db_products = db.execute(stmt).scalars().all()
-    product_map = {p.id: p for p in db_products}
-    if len(product_map) != len(qty_by_product):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Salah satu produk di keranjang sedang tidak tersedia. Mohon muat ulang halaman.",
-        )
-
-    order_items: List[OrderItem] = []
-    subtotal_amount = 0
-    for pid, qty in qty_by_product.items():
-        product = product_map[pid]
-        line_sub = product.price * qty
-        subtotal_amount += line_sub
-        order_items.append(
-            OrderItem(
-                product_name=product.name,
-                unit_price=product.price,
-                quantity=qty,
-                subtotal=line_sub,
-            )
-        )
-
-    return order_items, subtotal_amount
+    """Backwards-compatible wrapper accepting {product_id: qty} without variants."""
+    raw = [(pid, qty, None) for pid, qty in qty_by_product.items()]
+    return compute_authoritative_line_items(db, raw, require_available=require_available)
 
 
 def compute_dashboard_kpis(orders: Sequence[Order]) -> Dict[str, int]:

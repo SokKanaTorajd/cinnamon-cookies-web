@@ -126,7 +126,7 @@
         <div class="mt-4 pt-3 border-t border-espresso/10 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            @click='openEditProductModal({{ {"id": p.id, "name": p.name, "category": p.category, "weight_info": p.weight_info, "price": p.price, "description": p.description, "image_url": p.image_url, "is_available": p.is_available} | tojson }})'
+            @click='openEditProductModal({{ {"id": p.id, "name": p.name, "category": p.category, "weight_info": p.weight_info, "price": p.price, "description": p.description, "allergens": p.allergens or "", "variants_json": p.variants_json or "", "image_url": p.image_url, "is_available": p.is_available} | tojson }})'
             class="px-3 py-1.5 rounded-lg bg-beige hover:bg-caramel/30 text-espresso text-xs font-bold border border-espresso/10 transition"
           >
             Edit &amp; Foto

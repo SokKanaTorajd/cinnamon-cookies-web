@@ -13,9 +13,17 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Order
 from app.schemas import GuestOrderCreate
-from app.security import generate_order_code, mask_customer_name, mask_phone_number
-from app.services.order_service import compute_authoritative_items
-from app.services.promo_service import evaluate_promo
+from app.security import (
+    generate_order_code,
+    get_client_ip,
+    is_public_rate_limited,
+    mask_customer_name,
+    mask_phone_number,
+    record_public_rate_limit_event,
+)
+from app.services.order_service import compute_authoritative_line_items
+from app.services.promo_service import claim_promo_usage_atomic, evaluate_promo
+from app.services.schedule_service import check_delivery_date_availability
 from app.utils import (
     PAYMENT_STATUS_META,
     PRODUCTION_STATUS_META,
@@ -25,6 +33,7 @@ from app.utils import (
     expected_initial_transfer,
     get_base_url,
     normalize_wa_number,
+    parse_bank_entries,
     parse_bank_lines,
     upsert_customer,
 )
@@ -32,30 +41,45 @@ from app.web import templates
 
 router = APIRouter(tags=["orders"])
 
+PUBLIC_ORDER_RATE_LIMIT = 10
+PUBLIC_ORDER_RATE_WINDOW_MINUTES = 15
+
 
 @router.post("/api/orders", status_code=status.HTTP_201_CREATED)
 def create_guest_order(
     payload: GuestOrderCreate,
+    request: Request,
     db: Session = Depends(get_db),
 ):
-    """Create a guest Pre-Order with strict server-side pricing, promo validation, and anti-spam."""
+    """Create a guest Pre-Order with server-side pricing, variant pricing, PO slot & atomic promo check."""
     if payload.website_url and payload.website_url.strip():
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
             content={"detail": "Permintaan tidak dapat diproses. Silakan coba lagi."},
         )
 
-    qty_by_product: Dict[int, int] = {}
-    for item in payload.items:
-        qty_by_product[item.product_id] = qty_by_product.get(item.product_id, 0) + item.quantity
-        if qty_by_product[item.product_id] > 100:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Jumlah pesanan maksimal 100 item per produk.",
-            )
+    client_ip = get_client_ip(request)
+    if is_public_rate_limited(
+        db,
+        scope="public_order",
+        ip_address=client_ip,
+        max_requests=PUBLIC_ORDER_RATE_LIMIT,
+        window_minutes=PUBLIC_ORDER_RATE_WINDOW_MINUTES,
+    ):
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={
+                "detail": "Terlalu banyak percobaan pemesanan dari perangkat ini. Mohon tunggu beberapa menit atau hubungi Admin via WhatsApp."
+            },
+        )
 
-    order_items, subtotal_amount = compute_authoritative_items(
-        db, qty_by_product, require_available=True
+    slot_ok, slot_reason = check_delivery_date_availability(db, payload.delivery_date)
+    if not slot_ok:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=slot_reason)
+
+    raw_items = [(item.product_id, item.quantity, item.variant_label) for item in payload.items]
+    order_items, subtotal_amount = compute_authoritative_line_items(
+        db, raw_items, require_available=True
     )
 
     applied_promo_code = None
@@ -69,10 +93,14 @@ def create_guest_order(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=promo_eval.message,
             )
+        if not claim_promo_usage_atomic(db, promo_eval.promo.id):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Maaf, kuota penggunaan kode promo '{promo_eval.promo.code}' baru saja habis.",
+            )
         applied_promo_code = promo_eval.promo.code
         discount_amount = promo_eval.discount_amount
         total_amount = promo_eval.final_total
-        promo_eval.promo.used_count += 1
 
     customer = upsert_customer(
         db,
@@ -106,6 +134,7 @@ def create_guest_order(
         items=order_items,
     )
     db.add(order)
+    record_public_rate_limit_event(db, scope="public_order", ip_address=client_ip)
     db.commit()
     db.refresh(order)
 
@@ -211,6 +240,7 @@ def order_detail(
             "tracking_steps": TRACKING_STEPS,
             "current_step_index": step_idx,
             "bank_lines": parse_bank_lines(),
+            "bank_entries": parse_bank_entries(),
             "expected_transfer": expected_initial_transfer(order),
             "dp_remaining_estimate": order.total_amount - expected_initial_transfer(order),
             "wa_checkout_url": build_guest_checkout_wa_url(order, base_url),

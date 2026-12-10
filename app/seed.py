@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -67,6 +68,7 @@ STARTER_PRODUCTS = [
         "weight_info": "Toples 500gr",
         "price": 115000,
         "image_url": "/static/images/kaasstengels.jpg",
+        "allergens": "Mengandung: Tepung Terigu (Gluten), Susu & Keju, Telur.",
         "is_available": True,
     },
     {
@@ -79,6 +81,7 @@ STARTER_PRODUCTS = [
         "weight_info": "Toples 500gr",
         "price": 95000,
         "image_url": "/static/images/palm_cheese.jpg",
+        "allergens": "Mengandung: Tepung Terigu (Gluten), Susu & Keju, Telur.",
         "is_available": True,
     },
     {
@@ -91,6 +94,14 @@ STARTER_PRODUCTS = [
         "weight_info": "Toples 500gr",
         "price": 120000,
         "image_url": "/static/images/nastar_wisjman.jpg",
+        "allergens": "Mengandung: Tepung Terigu (Gluten), Butter/Susu, Telur.",
+        "variants_json": json.dumps(
+            [
+                {"label": "Toples 500gr (Standar)", "price": 120000},
+                {"label": "Toples 250gr (Mini)", "price": 68000},
+            ],
+            ensure_ascii=False,
+        ),
         "is_available": True,
     },
     {
@@ -103,6 +114,7 @@ STARTER_PRODUCTS = [
         "weight_info": "Diameter 22cm",
         "price": 165000,
         "image_url": "/static/images/choco_cherry_cake.jpg",
+        "allergens": "Mengandung: Tepung Terigu (Gluten), Susu, Telur, Cokelat.",
         "is_available": True,
     },
     {
@@ -115,6 +127,15 @@ STARTER_PRODUCTS = [
         "weight_info": "Loyang 20x20cm (16 potong)",
         "price": 85000,
         "image_url": "/static/images/fudgy_brownies.jpg",
+        "allergens": "Mengandung: Tepung Terigu (Gluten), Susu, Telur, Kacang Almond.",
+        "variants_json": json.dumps(
+            [
+                {"label": "Topping Almond", "price": 85000},
+                {"label": "Topping Keju Cheddar", "price": 90000},
+                {"label": "Topping Mix Almond & Chocochips", "price": 95000},
+            ],
+            ensure_ascii=False,
+        ),
         "is_available": True,
     },
     {
@@ -127,6 +148,7 @@ STARTER_PRODUCTS = [
         "weight_info": "Box isi 6",
         "price": 42000,
         "image_url": "/static/images/donat_cokelat.jpg",
+        "allergens": "Mengandung: Tepung Terigu (Gluten), Susu, Telur, Cokelat.",
         "is_available": True,
     },
     {
@@ -139,6 +161,7 @@ STARTER_PRODUCTS = [
         "weight_info": "Keranjang Rotan isi 3 Toples",
         "price": 345000,
         "image_url": "/static/images/hampers_cinnamon.jpg",
+        "allergens": "Mengandung: Tepung Terigu (Gluten), Butter/Susu, Keju, Telur.",
         "is_available": True,
     },
 ]
