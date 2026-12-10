@@ -1,0 +1,42 @@
+{% if pagination and pagination.total_items > 0 %}
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 rounded-2xl px-4 py-3 border border-espresso/10 text-xs">
+  <p class="text-espresso-muted">
+    Menampilkan <strong class="text-espresso">{{ pagination.start_item }}&ndash;{{ pagination.end_item }}</strong>
+    dari <strong class="text-espresso">{{ pagination.total_items }}</strong> data
+    <span class="hidden sm:inline">&middot; Halaman {{ pagination.page }} dari {{ pagination.total_pages }}</span>
+  </p>
+
+  {% if pagination.total_pages > 1 %}
+  <nav class="flex flex-wrap items-center gap-1.5" aria-label="Navigasi halaman">
+    {% if pagination.has_prev %}
+    <a
+      href="{{ pagination.url_for(pagination.prev_page) }}"
+      class="px-3 py-1.5 rounded-lg bg-beige hover:bg-caramel/30 text-espresso font-bold border border-espresso/10 transition"
+    >&larr; Sebelumnya</a>
+    {% else %}
+    <span class="px-3 py-1.5 rounded-lg bg-beige/50 text-espresso/40 font-semibold border border-espresso/5 cursor-not-allowed">&larr; Sebelumnya</span>
+    {% endif %}
+
+    {% for num in pagination.page_numbers %}
+      {% if num == pagination.page %}
+      <span class="min-w-[32px] text-center px-2.5 py-1.5 rounded-lg bg-cinnamon text-cream font-bold shadow-xs">{{ num }}</span>
+      {% else %}
+      <a
+        href="{{ pagination.url_for(num) }}"
+        class="min-w-[32px] text-center px-2.5 py-1.5 rounded-lg bg-white hover:bg-beige text-espresso font-bold border border-espresso/10 transition"
+      >{{ num }}</a>
+      {% endif %}
+    {% endfor %}
+
+    {% if pagination.has_next %}
+    <a
+      href="{{ pagination.url_for(pagination.next_page) }}"
+      class="px-3 py-1.5 rounded-lg bg-beige hover:bg-caramel/30 text-espresso font-bold border border-espresso/10 transition"
+    >Berikutnya &rarr;</a>
+    {% else %}
+    <span class="px-3 py-1.5 rounded-lg bg-beige/50 text-espresso/40 font-semibold border border-espresso/5 cursor-not-allowed">Berikutnya &rarr;</span>
+    {% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endif %}

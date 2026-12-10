@@ -1,0 +1,684 @@
+<!-- ====================================================================== -->
+<!-- MODAL 1: KONFIRMASI PEMBATALAN PESANAN & REFUND / DP HANGUS            -->
+<!-- ====================================================================== -->
+<div
+  x-show="cancelModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Batalkan Pesanan"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="cancelModal.open = false"></div>
+  <div class="relative w-full max-w-md bg-cream rounded-3xl p-6 shadow-2xl border border-red-200 space-y-4">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="font-display font-bold text-xl text-red-900">Batalkan Pesanan</h2>
+        <p class="text-xs text-espresso-muted mt-0.5">
+          <strong x-text="cancelModal.order_code"></strong> &middot; <span x-text="cancelModal.customer_name"></span>
+        </p>
+      </div>
+      <button type="button" @click="cancelModal.open = false" class="w-8 h-8 rounded-full bg-beige text-espresso font-bold">&times;</button>
+    </div>
+
+    <div class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-900 leading-relaxed">
+      <strong>Perhatian:</strong> Pembatalan pesanan bersifat permanen dan <strong>tidak dapat dibatalkan (undo)</strong>.
+    </div>
+
+    <form :action="'/admin/orders/' + cancelModal.order_code + '/cancel'" method="post" class="space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="return_tab" value="{{ active_tab }}">
+      <input type="hidden" name="period" value="{{ date_filter.period }}">
+      <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+      <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-espresso">Alasan Pembatalan <span class="text-red-600">*</span></label>
+        <div class="flex flex-wrap gap-1.5">
+          <template x-for="preset in ['Tidak transfer > 24 jam', 'Pembeli batal', 'Stok/slot penuh']" :key="preset">
+            <button
+              type="button"
+              @click="cancelModal.reason = preset"
+              :class="cancelModal.reason === preset ? 'bg-red-700 text-white border-red-700' : 'bg-white text-espresso border-espresso/15 hover:bg-beige'"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition"
+              x-text="preset"
+            ></button>
+          </template>
+        </div>
+        <input
+          type="text"
+          name="cancel_reason"
+          x-model="cancelModal.reason"
+          required
+          minlength="2"
+          maxlength="300"
+          placeholder="Atau ketik alasan pembatalan lainnya..."
+          class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm focus:outline-none focus:border-red-600"
+        >
+      </div>
+
+      <template x-if="cancelModal.paid_amount > 0">
+        <div class="space-y-2.5 rounded-2xl bg-red-50/70 border border-red-200 p-4">
+          <p class="text-xs font-bold text-red-900">
+            Pesanan ini sudah ada uang masuk sebesar <span x-text="formatRupiah(cancelModal.paid_amount)"></span>. Pilih status dana:
+          </p>
+
+          <label class="block rounded-xl border p-3 bg-white cursor-pointer" :class="cancelModal.refund_decision === 'REFUND' ? 'border-red-600 ring-2 ring-red-200' : 'border-espresso/15'">
+            <div class="flex items-start gap-2.5">
+              <input type="radio" name="refund_decision" value="REFUND" x-model="cancelModal.refund_decision" required class="mt-0.5 accent-red-700">
+              <div class="flex-1 space-y-2">
+                <span class="text-xs font-bold text-espresso block">Refund ke Pembeli</span>
+                <div x-show="cancelModal.refund_decision === 'REFUND'">
+                  <label class="block text-[11px] text-espresso-muted mb-1">Nominal Refund (Rp)</label>
+                  <input
+                    type="number"
+                    name="refund_amount"
+                    x-model="cancelModal.refund_amount"
+                    min="0"
+                    :max="cancelModal.paid_amount"
+                    class="w-full rounded-lg border border-espresso/20 px-3 py-1.5 text-sm font-bold"
+                  >
+                </div>
+              </div>
+            </div>
+          </label>
+
+          <label class="block rounded-xl border p-3 bg-white cursor-pointer" :class="cancelModal.refund_decision === 'DP_HANGUS' ? 'border-red-600 ring-2 ring-red-200' : 'border-espresso/15'">
+            <div class="flex items-start gap-2.5">
+              <input type="radio" name="refund_decision" value="DP_HANGUS" x-model="cancelModal.refund_decision" required class="mt-0.5 accent-red-700">
+              <div class="flex-1">
+                <span class="text-xs font-bold text-espresso block">DP Hangus / Non-Refundable</span>
+                <span class="text-[11px] text-espresso-muted">Refund Rp 0 &mdash; dana DP tetap tercatat sebagai Uang Masuk Riil.</span>
+              </div>
+            </div>
+          </label>
+        </div>
+      </template>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" @click="cancelModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">
+          Batal
+        </button>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+          Ya, Batalkan Pesanan
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 2: CATAT ORDER MANUAL (+ TAMBAH ORDER)                           -->
+<!-- ====================================================================== -->
+<div
+  x-show="manualModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Catat Order Manual"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="manualModal.open = false"></div>
+  <div class="relative w-full max-w-xl bg-cream rounded-3xl shadow-2xl border border-espresso/15 max-h-[88vh] flex flex-col overflow-hidden">
+    <div class="px-6 py-4 bg-beige border-b border-espresso/10 flex items-center justify-between">
+      <div>
+        <h2 class="font-display font-bold text-xl text-espresso">Catat Order Manual</h2>
+        <p class="text-xs text-espresso-muted">Untuk pesanan dari WhatsApp, Instagram, Shopee, atau Offline</p>
+      </div>
+      <button type="button" @click="manualModal.open = false" class="w-8 h-8 rounded-full bg-cream text-espresso font-bold">&times;</button>
+    </div>
+
+    <form action="/admin/orders/manual" method="post" class="flex-1 overflow-y-auto p-6 space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Channel Order</label>
+          <select name="channel" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            {% for ch in channels %}
+            <option value="{{ ch }}" {% if ch == 'WhatsApp' %}selected{% endif %}>{{ ch }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Tanggal Ambil / Kirim</label>
+          <input type="date" name="delivery_date" value="{{ default_delivery_iso }}" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Nama Pemesan</label>
+          <input type="text" name="customer_name" x-model="manualModal.customer_name" required minlength="2" maxlength="100" placeholder="Nama pembeli" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Nomor WhatsApp</label>
+          <input type="tel" name="customer_phone" x-model="manualModal.customer_phone" required minlength="8" maxlength="25" placeholder="0812xxxxxxxx" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+        </div>
+      </div>
+
+      <div class="space-y-2 bg-beige/70 rounded-2xl p-4 border border-espresso/10">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-espresso">Daftar Kue</span>
+          <button type="button" @click="addManualRow()" class="text-xs font-bold text-cinnamon hover:underline">+ Tambah Item</button>
+        </div>
+
+        <template x-for="(row, idx) in manualModal.rows" :key="idx">
+          <div class="flex items-center gap-2">
+            <select name="product_id" x-model.number="row.product_id" required class="flex-1 rounded-xl border border-espresso/20 bg-white px-3 py-2 text-xs sm:text-sm">
+              <template x-for="p in products" :key="p.id">
+                <option :value="p.id" x-text="p.name + ' (' + formatRupiah(p.price) + ')'"></option>
+              </template>
+            </select>
+            <input type="number" name="quantity" x-model.number="row.quantity" min="1" max="100" required class="w-16 rounded-xl border border-espresso/20 bg-white px-2.5 py-2 text-center text-sm font-bold">
+            <button type="button" x-show="manualModal.rows.length > 1" @click="manualModal.rows.splice(idx, 1)" class="w-8 h-8 rounded-lg bg-red-100 text-red-700 font-bold">&times;</button>
+          </div>
+        </template>
+
+        <div class="flex justify-between pt-2 border-t border-espresso/10 text-sm font-bold text-espresso">
+          <span>Estimasi Subtotal</span>
+          <span class="text-cinnamon" x-text="formatRupiah(manualTotal)"></span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Metode Pengiriman</label>
+          <select name="delivery_method" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            {% for m in delivery_methods %}
+            <option value="{{ m }}">{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Status Pembayaran Awal</label>
+          <select name="initial_payment_status" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            <option value="MENUNGGU_BAYAR">Belum Bayar (Menunggu Transfer)</option>
+            <option value="DP_TERKONFIRMASI">Sudah DP 50% (Masuk Antrean Baking)</option>
+            <option value="LUNAS">Sudah Lunas 100% (Masuk Antrean Baking)</option>
+          </select>
+        </div>
+      </div>
+
+      <input type="hidden" name="payment_option" value="DP_50">
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Kode Promo (Opsional)</label>
+        <input type="text" name="promo_code" maxlength="40" placeholder="Kosongkan jika tanpa promo (mis. CINNAMON10)" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm uppercase">
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Alamat / Keterangan Pengambilan</label>
+        <textarea name="delivery_address" x-model="manualModal.delivery_address" rows="2" maxlength="500" placeholder="Alamat kirim atau jam ambil di tempat..." class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Catatan (Opsional)</label>
+        <input type="text" name="notes" maxlength="500" placeholder="Kartu ucapan, request khusus..." class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm">
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" @click="manualModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-sm font-bold shadow-warm transition">Simpan Order</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 3: TAMBAH / EDIT PRODUK + UPLOAD FOTO (MINI CMS)                 -->
+<!-- ====================================================================== -->
+<div
+  x-show="productModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Form Produk"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="productModal.open = false"></div>
+  <div class="relative w-full max-w-xl bg-cream rounded-3xl shadow-2xl border border-espresso/15 max-h-[86vh] flex flex-col overflow-hidden">
+    <div class="px-6 py-4 bg-beige border-b border-espresso/10 flex items-center justify-between">
+      <div>
+        <h2 class="font-display font-bold text-xl text-espresso" x-text="productModal.mode === 'edit' ? 'Edit Produk & Foto' : 'Tambah Produk Baru'"></h2>
+        <p class="text-xs text-espresso-muted">Foto tersimpan permanen di database &amp; langsung tampil di etalase</p>
+      </div>
+      <button type="button" @click="productModal.open = false" class="w-8 h-8 rounded-full bg-cream text-espresso font-bold">&times;</button>
+    </div>
+
+    <form
+      :action="productModal.mode === 'edit' ? ('/admin/products/' + productModal.id + '/update') : '/admin/products/create'"
+      method="post"
+      enctype="multipart/form-data"
+      class="flex-1 overflow-y-auto p-6 space-y-4"
+      @submit="if (productModal.mode === 'edit' && !confirmModal.bypassing) { $event.preventDefault(); requestConfirm($event.target, 'Simpan Perubahan Produk?', 'Detail produk dan harga di katalog akan langsung diperbarui dan tidak dapat di-undo.', 'Ya, Simpan Perubahan'); }"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Nama Produk <span class="text-red-600">*</span></label>
+        <input type="text" name="name" x-model="productModal.name" required minlength="2" maxlength="150" placeholder="Contoh: Lidah Kucing Keju" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Kategori <span class="text-red-600">*</span></label>
+          <select name="category" x-model="productModal.category" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            {% for cat in categories %}
+            <option value="{{ cat.name }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Ukuran / Kemasan <span class="text-red-600">*</span></label>
+          <input type="text" name="weight_info" x-model="productModal.weight_info" required minlength="2" maxlength="100" placeholder="Contoh: Toples 500gr / Box isi 6" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Harga (Rp) <span class="text-red-600">*</span></label>
+          <input type="number" name="price" x-model.number="productModal.price" required min="1000" step="500" placeholder="95000" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm font-bold">
+        </div>
+        <label class="inline-flex items-center gap-2.5 pt-4 cursor-pointer">
+          <input type="checkbox" name="is_available" value="1" x-model="productModal.is_available" class="w-4 h-4 accent-cinnamon rounded">
+          <span class="text-xs font-bold text-espresso">Tampilkan di Katalog (Tersedia)</span>
+        </label>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Deskripsi Produk <span class="text-red-600">*</span></label>
+        <textarea name="description" x-model="productModal.description" rows="3" required minlength="4" maxlength="1000" placeholder="Ceritakan bahan, rasa, dan keunggulan kue ini..." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm"></textarea>
+      </div>
+
+      <div class="bg-beige/70 rounded-2xl p-4 border border-espresso/10 space-y-3">
+        <label class="block text-xs font-bold text-espresso">Foto Produk (JPG / PNG / WebP, maks. 3 MB)</label>
+        <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+          <img
+            :src="productModal.preview_url || productModal.image_url || '/static/images/hero_bakery.jpg'"
+            alt="Preview foto produk"
+            class="w-24 h-20 rounded-xl object-cover border border-espresso/15 bg-white shrink-0"
+          >
+          <div class="flex-1 w-full space-y-2">
+            <input
+              type="file"
+              name="image_file"
+              accept="image/jpeg,image/png,image/webp"
+              @change="handleProductPhotoChange($event)"
+              class="block w-full text-xs text-espresso file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-cinnamon file:text-cream hover:file:bg-cinnamon-dark cursor-pointer"
+            >
+            <p class="text-[11px] text-espresso-muted">
+              <span x-show="productModal.mode === 'edit'">Biarkan kosong jika tetap memakai foto saat ini.</span>
+              <span x-show="productModal.mode !== 'edit'">Pilih foto dari galeri HP atau komputer Anda.</span>
+            </p>
+          </div>
+        </div>
+        <input type="hidden" name="image_url" x-model="productModal.image_url">
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" @click="productModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
+        <button
+          type="submit"
+          :class="productModal.mode === 'edit' ? 'bg-red-700 hover:bg-red-800 text-white' : 'bg-cinnamon hover:bg-cinnamon-dark text-cream'"
+          class="px-5 py-2.5 rounded-xl text-sm font-bold shadow-warm transition"
+        >
+          <span x-text="productModal.mode === 'edit' ? 'Simpan Perubahan' : 'Simpan Produk'"></span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 4: UBAH NAMA KATEGORI                                            -->
+<!-- ====================================================================== -->
+<div
+  x-show="categoryModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Ubah Nama Kategori"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="categoryModal.open = false"></div>
+  <div class="relative w-full max-w-sm bg-cream rounded-3xl p-6 shadow-2xl border border-espresso/15 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display font-bold text-xl text-espresso">Ubah Nama Kategori</h2>
+      <button type="button" @click="categoryModal.open = false" class="w-8 h-8 rounded-full bg-beige text-espresso font-bold">&times;</button>
+    </div>
+    <form
+      :action="'/admin/categories/' + categoryModal.id + '/rename'"
+      method="post"
+      class="space-y-4"
+      @submit="if (!confirmModal.bypassing) { $event.preventDefault(); requestConfirm($event.target, 'Ubah Nama Kategori?', 'Nama kategori ini dan seluruh produk di dalamnya akan diperbarui secara permanen.', 'Ya, Ubah Kategori'); }"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Nama Kategori Baru</label>
+        <input type="text" name="name" x-model="categoryModal.name" required minlength="2" maxlength="60" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" @click="categoryModal.open = false" class="px-4 py-2 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
+        <button type="submit" class="px-4 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold">Simpan Perubahan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 5: TAMBAH / EDIT PELANGGAN (CRM)                                 -->
+<!-- ====================================================================== -->
+<div
+  x-show="customerModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Data Pelanggan"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="customerModal.open = false"></div>
+  <div class="relative w-full max-w-md bg-cream rounded-3xl shadow-2xl border border-espresso/15 overflow-hidden">
+    <div class="px-6 py-4 bg-beige border-b border-espresso/10 flex items-center justify-between">
+      <h2 class="font-display font-bold text-xl text-espresso" x-text="customerModal.mode === 'edit' ? 'Edit Data Pelanggan' : 'Tambah Pelanggan Manual'"></h2>
+      <button type="button" @click="customerModal.open = false" class="w-8 h-8 rounded-full bg-cream text-espresso font-bold">&times;</button>
+    </div>
+
+    <form
+      :action="customerModal.mode === 'edit' ? ('/admin/customers/' + customerModal.id + '/update') : '/admin/customers/create'"
+      method="post"
+      class="p-6 space-y-4"
+      @submit="if (customerModal.mode === 'edit' && !confirmModal.bypassing) { $event.preventDefault(); requestConfirm($event.target, 'Simpan Perubahan Data Pelanggan?', 'Data kontak pelanggan akan langsung diperbarui dan tidak dapat di-undo.', 'Ya, Simpan Perubahan'); }"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Nama Pelanggan <span class="text-red-600">*</span></label>
+        <input type="text" name="name" x-model="customerModal.name" required minlength="2" maxlength="120" placeholder="Contoh: Ibu Kartini" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Nomor WhatsApp <span class="text-red-600">*</span></label>
+        <input type="tel" name="phone" x-model="customerModal.phone" required minlength="8" maxlength="25" placeholder="0812xxxxxxxx" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+      </div>
+
+      <template x-if="customerModal.mode !== 'edit'">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Asal Kontak</label>
+          <select name="source" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            <option value="Manual">Manual</option>
+            <option value="WhatsApp">WhatsApp</option>
+            <option value="Instagram">Instagram</option>
+            <option value="Shopee">Shopee</option>
+            <option value="Offline">Offline</option>
+          </select>
+        </div>
+      </template>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Alamat (Opsional)</label>
+        <textarea name="address" x-model="customerModal.address" rows="2" maxlength="500" placeholder="Alamat lengkap pengiriman..." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Catatan Pelanggan (Opsional)</label>
+        <input type="text" name="notes" x-model="customerModal.notes" maxlength="500" placeholder="Mis. Langganan hampers Lebaran..." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm">
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" @click="customerModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
+        <button
+          type="submit"
+          :class="customerModal.mode === 'edit' ? 'bg-red-700 hover:bg-red-800 text-white' : 'bg-cinnamon hover:bg-cinnamon-dark text-cream'"
+          class="px-5 py-2.5 rounded-xl text-sm font-bold shadow-warm transition"
+        >
+          <span x-text="customerModal.mode === 'edit' ? 'Simpan Perubahan' : 'Simpan Pelanggan'"></span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 6: TAMBAH / EDIT PROMO & DISKON                                  -->
+<!-- ====================================================================== -->
+<div
+  x-show="promoModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Form Promo"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="promoModal.open = false"></div>
+  <div class="relative w-full max-w-xl bg-cream rounded-3xl shadow-2xl border border-espresso/15 max-h-[88vh] flex flex-col overflow-hidden">
+    <div class="px-6 py-4 bg-beige border-b border-espresso/10 flex items-center justify-between">
+      <div>
+        <h2 class="font-display font-bold text-xl text-espresso" x-text="promoModal.mode === 'edit' ? 'Edit Kode Promo' : 'Buat Kode Promo Baru'"></h2>
+        <p class="text-xs text-espresso-muted">Kode voucher otomatis diubah ke huruf kapital &amp; divalidasi di server</p>
+      </div>
+      <button type="button" @click="promoModal.open = false" class="w-8 h-8 rounded-full bg-cream text-espresso font-bold">&times;</button>
+    </div>
+
+    <form
+      :action="promoModal.mode === 'edit' ? ('/admin/promos/' + promoModal.id + '/update') : '/admin/promos/create'"
+      method="post"
+      class="flex-1 overflow-y-auto p-6 space-y-4"
+      @submit="if (promoModal.mode === 'edit' && !confirmModal.bypassing) { $event.preventDefault(); requestConfirm($event.target, 'Simpan Perubahan Promo?', 'Aturan potongan dan status kode promo ini akan langsung berubah untuk pembeli dan tidak dapat di-undo.', 'Ya, Simpan Perubahan'); }"
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Kode Promo <span class="text-red-600">*</span></label>
+          <input type="text" name="code" x-model="promoModal.code" required minlength="3" maxlength="40" placeholder="Mis. LEBARAN15" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm uppercase font-mono font-bold">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Nama / Judul Promo <span class="text-red-600">*</span></label>
+          <input type="text" name="title" x-model="promoModal.title" required minlength="2" maxlength="120" placeholder="Mis. Diskon Spesial Lebaran" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Tipe Diskon <span class="text-red-600">*</span></label>
+          <select name="discount_type" x-model="promoModal.discount_type" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            <option value="PERCENT">Persentase (%)</option>
+            <option value="FIXED">Potongan Nominal (Rp)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">
+            <span x-text="promoModal.discount_type === 'PERCENT' ? 'Besar Diskon (1 - 90%)' : 'Nominal Potongan (Rp)'"></span>
+            <span class="text-red-600">*</span>
+          </label>
+          <input
+            type="number"
+            name="discount_value"
+            x-model.number="promoModal.discount_value"
+            required
+            :min="promoModal.discount_type === 'PERCENT' ? 1 : 1000"
+            :max="promoModal.discount_type === 'PERCENT' ? 90 : 10000000"
+            class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm font-bold"
+          >
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Min. Belanja (Rp)</label>
+          <input type="number" name="min_order_amount" x-model.number="promoModal.min_order_amount" min="0" step="5000" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm">
+        </div>
+        <div x-show="promoModal.discount_type === 'PERCENT'">
+          <label class="block text-xs font-bold text-espresso mb-1">Maks. Diskon (Rp)</label>
+          <input type="number" name="max_discount_amount" x-model="promoModal.max_discount_amount" min="1000" step="1000" placeholder="Opsional" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Kuota Pakai</label>
+          <input type="number" name="usage_limit" x-model="promoModal.usage_limit" min="1" placeholder="Kosong = bebas" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Mulai Berlaku (Opsional)</label>
+          <input type="date" name="starts_at" x-model="promoModal.starts_at" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Berakhir Pada (Opsional)</label>
+          <input type="date" name="ends_at" x-model="promoModal.ends_at" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2 text-sm">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Deskripsi Singkat (Opsional)</label>
+        <input type="text" name="description" x-model="promoModal.description" maxlength="500" placeholder="Syarat & ketentuan singkat..." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm">
+      </div>
+
+      <div class="flex flex-wrap gap-4 pt-1">
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" name="is_active" value="1" x-model="promoModal.is_active" class="w-4 h-4 accent-cinnamon">
+          <span class="text-xs font-bold text-espresso">Promo Aktif</span>
+        </label>
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" name="show_in_storefront" value="1" x-model="promoModal.show_in_storefront" class="w-4 h-4 accent-cinnamon">
+          <span class="text-xs font-bold text-espresso">Tampilkan banner di halaman utama</span>
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" @click="promoModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
+        <button
+          type="submit"
+          :class="promoModal.mode === 'edit' ? 'bg-red-700 hover:bg-red-800 text-white' : 'bg-cinnamon hover:bg-cinnamon-dark text-cream'"
+          class="px-5 py-2.5 rounded-xl text-sm font-bold shadow-warm transition"
+        >
+          <span x-text="promoModal.mode === 'edit' ? 'Simpan Perubahan' : 'Simpan Promo'"></span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- MODAL 7: TAMBAH ULASAN MANUAL                                          -->
+<!-- ====================================================================== -->
+<div
+  x-show="adminReviewModal.open"
+  x-cloak
+  class="fixed inset-0 z-50 flex items-center justify-center p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Tambah Ulasan Manual"
+>
+  <div class="fixed inset-0 bg-espresso/55 backdrop-blur-xs" @click="adminReviewModal.open = false"></div>
+  <div class="relative w-full max-w-md bg-cream rounded-3xl shadow-2xl border border-espresso/15 overflow-hidden">
+    <div class="px-6 py-4 bg-beige border-b border-espresso/10 flex items-center justify-between">
+      <div>
+        <h2 class="font-display font-bold text-xl text-espresso">Tambah Ulasan Manual</h2>
+        <p class="text-xs text-espresso-muted">Masukkan testimoni dari chat WhatsApp / Instagram</p>
+      </div>
+      <button type="button" @click="adminReviewModal.open = false" class="w-8 h-8 rounded-full bg-cream text-espresso font-bold">&times;</button>
+    </div>
+
+    <form action="/admin/reviews/create" method="post" class="p-6 space-y-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Nama Pelanggan <span class="text-red-600">*</span></label>
+          <input type="text" name="reviewer_name" required minlength="2" maxlength="80" placeholder="Ibu Sari" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Kota / Area</label>
+          <input type="text" name="reviewer_location" maxlength="80" placeholder="Situbondo Kota" class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2.5 text-sm">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Rating</label>
+          <select name="rating" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            <option value="5" selected>5 Bintang (★★★★★)</option>
+            <option value="4">4 Bintang (★★★★)</option>
+            <option value="3">3 Bintang (★★★)</option>
+            <option value="2">2 Bintang (★★)</option>
+            <option value="1">1 Bintang (★)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-espresso mb-1">Produk (Opsional)</label>
+          <select name="product_name" class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-sm">
+            <option value="">-- Umum --</option>
+            {% for p in all_products %}
+            <option value="{{ p.name }}">{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-espresso mb-1">Isi Ulasan <span class="text-red-600">*</span></label>
+        <textarea name="comment" rows="3" required minlength="5" maxlength="600" placeholder="Tulis testimoni pelanggan..." class="w-full rounded-xl border border-espresso/20 bg-white px-3.5 py-2 text-sm"></textarea>
+      </div>
+
+      <label class="inline-flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" name="publish_now" value="1" checked class="w-4 h-4 accent-cinnamon">
+        <span class="text-xs font-bold text-espresso">Langsung tampilkan di halaman utama website</span>
+      </label>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" @click="adminReviewModal.open = false" class="px-4 py-2.5 rounded-xl bg-beige text-espresso text-xs font-bold">Batal</button>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-sm font-bold shadow-warm transition">Simpan Ulasan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ====================================================================== -->
+<!-- GLOBAL RED CONFIRMATION MODAL (FOR DELETE / DISABLE / EDIT / PIN)      -->
+<!-- ====================================================================== -->
+<div
+  x-show="confirmModal.open"
+  x-cloak
+  class="fixed inset-0 z-[70] flex items-center justify-center p-4"
+  role="alertdialog"
+  aria-modal="true"
+  aria-labelledby="confirm-modal-title"
+>
+  <div class="fixed inset-0 bg-espresso/65 backdrop-blur-xs" @click="cancelConfirm()"></div>
+  <div class="relative w-full max-w-md bg-cream rounded-3xl p-6 shadow-2xl border-2 border-red-300 space-y-4">
+    <div class="flex items-start gap-3.5">
+      <div class="w-11 h-11 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+        </svg>
+      </div>
+      <div class="space-y-1">
+        <h2 id="confirm-modal-title" class="font-display font-bold text-xl text-red-900" x-text="confirmModal.title"></h2>
+        <p class="text-sm text-espresso leading-relaxed" x-text="confirmModal.message"></p>
+      </div>
+    </div>
+
+    <div class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-900 font-medium">
+      Aksi ini bersifat langsung dan <strong>tidak dapat dibatalkan (undo)</strong>. Pastikan Anda sudah yakin sebelum melanjutkan.
+    </div>
+
+    <div class="flex items-center justify-end gap-2.5 pt-1">
+      <button
+        type="button"
+        @click="cancelConfirm()"
+        class="px-4 py-2.5 rounded-xl bg-beige hover:bg-caramel/30 text-espresso text-xs sm:text-sm font-bold transition"
+      >
+        Batal
+      </button>
+      <button
+        id="confirm-modal-execute-btn"
+        type="button"
+        @click="executeConfirm()"
+        class="px-5 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-bold shadow-sm transition"
+        x-text="confirmModal.confirmLabel"
+      ></button>
+    </div>
+  </div>
+</div>

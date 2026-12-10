@@ -1,0 +1,135 @@
+<section class="space-y-4">
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wider text-cinnamon">Strategi Penjualan &middot; Kode Voucher</p>
+      <h2 class="font-display font-bold text-2xl text-espresso">Kelola Promo &amp; Diskon ({{ pagination.total_items if pagination else promo_cards | length }})</h2>
+      <p class="text-xs text-espresso-muted mt-0.5">
+        Semua diskon divalidasi langsung di server (anti-manipulasi) dengan dukungan minimal belanja, batas potongan maksimal, dan kuota pemakaian.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <form action="/admin" method="get" class="flex items-center gap-2">
+        <input type="hidden" name="section" value="promo">
+        <input
+          type="search"
+          name="q"
+          value="{{ search_query }}"
+          placeholder="Cari kode / nama promo..."
+          class="w-48 sm:w-56 rounded-xl border border-espresso/15 bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-cinnamon"
+        >
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-espresso text-cream text-xs font-bold hover:bg-cinnamon transition">
+          Cari
+        </button>
+      </form>
+
+      <button
+        id="open-new-promo-btn"
+        type="button"
+        @click="openCreatePromoModal()"
+        class="px-4 py-2 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-xs sm:text-sm font-bold shadow-warm transition"
+      >
+        + Buat Promo Baru
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+
+  {% if not promo_cards %}
+  <div class="bg-white rounded-2xl p-10 border border-espresso/10 text-center space-y-2">
+    <p class="font-display font-bold text-xl text-espresso">Belum ada kode promo</p>
+    <p class="text-sm text-espresso-muted">Buat kode promo diskon persen atau potongan rupiah untuk menarik lebih banyak Pre-Order!</p>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% for pc in promo_cards %}
+    {% set pr = pc.promo %}
+    <article class="bg-white rounded-2xl p-5 border border-espresso/10 shadow-warm flex flex-col justify-between gap-4">
+      <div class="space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-3 py-1 rounded-lg bg-espresso text-cream font-mono font-bold text-sm tracking-wider">{{ pr.code }}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border {{ pc.status_meta.badge }}">
+              {{ pc.status_meta.label }}
+            </span>
+            {% if pr.show_in_storefront %}
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-beige text-cinnamon border border-espresso/10">
+              Tampil di Etalase
+            </span>
+            {% endif %}
+          </div>
+          <span class="text-xs font-bold text-espresso-muted">
+            Terpakai: <strong class="text-espresso">{{ pr.used_count }}</strong>{% if pr.usage_limit %} / {{ pr.usage_limit }}{% else %} (Tanpa Batas){% endif %}
+          </span>
+        </div>
+
+        <div>
+          <h3 class="font-display font-bold text-lg text-espresso">{{ pr.title }}</h3>
+          <p class="text-xs font-bold text-cinnamon mt-0.5">{{ pc.benefit_text }}</p>
+          {% if pr.description %}
+          <p class="text-xs text-espresso-muted mt-1 leading-relaxed">{{ pr.description }}</p>
+          {% endif %}
+        </div>
+
+        <p class="text-[11px] text-espresso-muted">
+          Masa berlaku:
+          <strong class="text-espresso">
+            {% if pr.starts_at %}{{ pr.starts_at | tanggal_id }}{% else %}Sekarang{% endif %}
+            &ndash;
+            {% if pr.ends_at %}{{ pr.ends_at | tanggal_id }}{% else %}Seterusnya{% endif %}
+          </strong>
+        </p>
+      </div>
+
+      <div class="pt-3 border-t border-espresso/10 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          @click='openEditPromoModal({{ {"id": pr.id, "code": pr.code, "title": pr.title, "description": pr.description or "", "discount_type": pr.discount_type, "discount_value": pr.discount_value, "min_order_amount": pr.min_order_amount, "max_discount_amount": pr.max_discount_amount or "", "usage_limit": pr.usage_limit or "", "starts_at": pr.starts_at.isoformat() if pr.starts_at else "", "ends_at": pr.ends_at.isoformat() if pr.ends_at else "", "is_active": pr.is_active, "show_in_storefront": pr.show_in_storefront} | tojson }})'
+          class="px-3.5 py-2 rounded-xl bg-beige hover:bg-caramel/30 text-espresso text-xs font-bold border border-espresso/10 transition"
+        >
+          Edit Promo
+        </button>
+
+        {% if pr.is_active %}
+        <form
+          action="/admin/promos/{{ pr.id }}/toggle"
+          method="post"
+          class="inline"
+          @submit.prevent="requestConfirm($event.target, 'Nonaktifkan Kode Promo?', 'Kode promo ini tidak akan bisa digunakan oleh pembeli selama dinonaktifkan.', 'Ya, Nonaktifkan')"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition">
+            Nonaktifkan
+          </button>
+        </form>
+        {% else %}
+        <form action="/admin/promos/{{ pr.id }}/toggle" method="post" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-sage hover:bg-emerald-700 text-white text-xs font-bold transition">
+            Aktifkan
+          </button>
+        </form>
+        {% endif %}
+
+        <form
+          action="/admin/promos/{{ pr.id }}/delete"
+          method="post"
+          class="inline ml-auto"
+          @submit.prevent="requestConfirm($event.target, 'Hapus Promo Permanen?', 'Kode promo ini akan dihapus permanen dan tidak dapat di-undo (riwayat order lama tetap aman).', 'Ya, Hapus Promo')"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="px-3 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold transition">
+            Hapus
+          </button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <!-- Bottom Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+</section>

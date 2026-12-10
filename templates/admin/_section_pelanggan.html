@@ -1,0 +1,194 @@
+<!-- Period / Date Range Filter (Default: 30 Hari Terakhir) -->
+{% include "admin/_date_filter.html" %}
+
+<section class="space-y-4">
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wider text-cinnamon">Database Pelanggan &amp; Riwayat Belanja</p>
+      <h2 class="font-display font-bold text-2xl text-espresso">Daftar Pelanggan ({{ pagination.total_items if pagination else customer_cards | length }})</h2>
+      <p class="text-xs text-espresso-muted mt-0.5">
+        Pelanggan yang memesan dari website maupun order manual otomatis tersimpan di sini beserta seluruh riwayat pesanannya.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <form action="/admin" method="get" class="flex items-center gap-2">
+        <input type="hidden" name="section" value="pelanggan">
+        {% if date_filter.period != '30d' %}<input type="hidden" name="period" value="{{ date_filter.period }}">{% endif %}
+        {% if date_filter.period == 'custom' %}
+        <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+        <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+        {% endif %}
+        <input
+          type="search"
+          name="q"
+          value="{{ search_query }}"
+          placeholder="Cari nama / WA / alamat..."
+          class="w-48 sm:w-60 rounded-xl border border-espresso/15 bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-cinnamon"
+        >
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-espresso text-cream text-xs font-bold hover:bg-cinnamon transition">
+          Cari
+        </button>
+      </form>
+
+      <button
+        id="open-new-customer-btn"
+        type="button"
+        @click="openCreateCustomerModal()"
+        class="px-4 py-2 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-xs sm:text-sm font-bold shadow-warm transition"
+      >
+        + Tambah Pelanggan
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+
+  {% if not customer_cards %}
+  <div class="bg-white rounded-2xl p-10 border border-espresso/10 text-center space-y-2">
+    <p class="font-display font-bold text-xl text-espresso">Belum ada data pelanggan di periode ini</p>
+    <p class="text-sm text-espresso-muted">Tambahkan pelanggan secara manual atau pilih periode tanggal yang lebih luas.</p>
+  </div>
+  {% endif %}
+
+  <div class="space-y-4">
+    {% for cc in customer_cards %}
+    {% set cust = cc.customer %}
+    <article x-data="{ showHistory: false }" class="bg-white rounded-2xl p-5 border border-espresso/10 shadow-warm space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+          <div class="w-11 h-11 rounded-full bg-cinnamon/15 text-cinnamon font-display font-bold text-lg flex items-center justify-center shrink-0">
+            {{ cust.name[:1] | upper }}
+          </div>
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-display font-bold text-lg text-espresso">{{ cust.name }}</h3>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-beige text-espresso border border-espresso/10">
+                {{ cust.source }}
+              </span>
+            </div>
+            <p class="text-sm font-semibold text-cinnamon">{{ cust.phone }}</p>
+            {% if cust.address %}
+            <p class="text-xs text-espresso-muted leading-relaxed max-w-2xl">{{ cust.address }}</p>
+            {% endif %}
+            {% if cust.notes %}
+            <p class="text-xs bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1 text-amber-950 inline-block mt-1">
+              <strong>Catatan:</strong> {{ cust.notes }}
+            </p>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-3 bg-cream/80 rounded-2xl p-3 border border-espresso/10 text-center shrink-0">
+          <div class="px-2">
+            <p class="text-[11px] text-espresso-muted">Total Order</p>
+            <p class="font-display font-bold text-lg text-espresso">{{ cc.order_count }}</p>
+          </div>
+          <div class="px-2 border-x border-espresso/10">
+            <p class="text-[11px] text-espresso-muted">Total Bayar</p>
+            <p class="font-bold text-sm text-sage mt-0.5">{{ cc.total_spent | rupiah }}</p>
+          </div>
+          <div class="px-2">
+            <p class="text-[11px] text-espresso-muted">Order Terakhir</p>
+            <p class="font-semibold text-xs text-espresso mt-1">
+              {% if cc.last_order %}{{ cc.last_order.created_at | tanggal_id }}{% else %}-{% endif %}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-espresso/10 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          @click="showHistory = !showHistory"
+          class="px-3.5 py-2 rounded-xl text-xs font-bold border transition bg-cinnamon/10 hover:bg-cinnamon/20 text-cinnamon border-cinnamon/20"
+        >
+          <span x-text="showHistory ? 'Tutup Riwayat Order' : 'Lihat Riwayat Order ({{ cc.order_count }})'"></span>
+        </button>
+
+        <button
+          type="button"
+          @click='openManualModal({{ {"name": cust.name, "phone": cust.phone, "address": cust.address or ""} | tojson }})'
+          class="px-3.5 py-2 rounded-xl bg-caramel hover:bg-caramel-light text-espresso text-xs font-bold transition"
+        >
+          + Buat Order
+        </button>
+
+        <a
+          href="{{ cc.wa_url }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="px-3.5 py-2 rounded-xl bg-sage hover:bg-emerald-700 text-white text-xs font-bold transition"
+        >
+          Chat WA
+        </a>
+
+        <button
+          type="button"
+          @click='openEditCustomerModal({{ {"id": cust.id, "name": cust.name, "phone": cust.phone, "address": cust.address or "", "notes": cust.notes or ""} | tojson }})'
+          class="px-3.5 py-2 rounded-xl bg-beige hover:bg-caramel/30 text-espresso text-xs font-bold border border-espresso/10 transition"
+        >
+          Edit Data
+        </button>
+
+        <form
+          action="/admin/customers/{{ cust.id }}/delete"
+          method="post"
+          class="inline ml-auto"
+          @submit.prevent="requestConfirm($event.target, 'Hapus Data Pelanggan?', 'Kontak pelanggan ini akan dihapus permanen dan tidak bisa di-undo (riwayat pesanan tetap aman di menu Pesanan).', 'Ya, Hapus Pelanggan')"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="px-3 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold transition">
+            Hapus
+          </button>
+        </form>
+      </div>
+
+      <!-- Expandable Customer Order History -->
+      <div x-show="showHistory" x-transition x-cloak class="bg-cream/90 rounded-2xl p-4 border border-espresso/10 space-y-3">
+        <p class="text-xs font-bold uppercase tracking-wider text-cinnamon">Riwayat Pesanan {{ cust.name }}</p>
+        {% if not cc.orders %}
+        <p class="text-xs text-espresso-muted italic">Belum ada riwayat pesanan untuk pelanggan ini.</p>
+        {% else %}
+        <div class="space-y-2.5">
+          {% for ho in cc.orders %}
+          {% set ord = ho.order %}
+          <div class="bg-white rounded-xl p-3.5 border border-espresso/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <a href="/order/{{ ord.order_code }}" target="_blank" class="font-bold text-sm text-espresso hover:text-cinnamon hover:underline">
+                  {{ ord.order_code }}
+                </a>
+                <span class="px-2 py-0.5 rounded-full bg-beige text-espresso font-semibold">{{ ord.channel }}</span>
+                <span class="px-2 py-0.5 rounded-full font-bold border {{ ho.pay_meta.badge }}">{{ ho.pay_meta.label }}</span>
+                <span class="px-2 py-0.5 rounded-full font-bold border {{ ho.prod_meta.badge }}">{{ ho.prod_meta.label }}</span>
+              </div>
+              <p class="text-espresso-muted">
+                Order: {{ ord.created_at | datetime_wib }} &middot; Kirim/Ambil: <strong class="text-espresso">{{ ord.delivery_date | tanggal_id }}</strong>
+              </p>
+              <p class="text-espresso">
+                {% for it in ord.items %}
+                  <span class="inline-block mr-2"><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
+                {% endfor %}
+              </p>
+            </div>
+            <div class="text-left sm:text-right shrink-0 space-y-0.5">
+              <p class="font-bold text-sm text-espresso">{{ ord.total_amount | rupiah }}</p>
+              <p class="text-[11px] text-sage font-semibold">Masuk: {{ ord.paid_amount | rupiah }}</p>
+              <a href="/admin?tab=semua&period=all&q={{ ord.order_code }}" class="inline-block text-[11px] font-bold text-cinnamon hover:underline mt-0.5">
+                Buka di Daftar Pesanan &rarr;
+              </a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <!-- Bottom Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+</section>

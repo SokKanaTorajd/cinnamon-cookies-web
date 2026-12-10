@@ -1,0 +1,144 @@
+<section class="space-y-6">
+  <div>
+    <p class="text-[11px] font-bold uppercase tracking-wider text-cinnamon">Keamanan &amp; Konfigurasi Toko</p>
+    <h2 class="font-display font-bold text-2xl text-espresso">Pengaturan Admin</h2>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Card 1: Change Admin PIN (PBKDF2 Hashed in DB) -->
+    <div class="bg-white rounded-2xl p-6 border border-espresso/10 shadow-warm space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="font-display font-bold text-xl text-espresso">Ganti PIN Login Admin</h3>
+          <p class="text-xs text-espresso-muted mt-1 leading-relaxed">
+            PIN baru dienkripsi dengan standar keamanan <strong>PBKDF2-SHA256</strong> dan disimpan di database sehingga langsung aktif tanpa perlu redeploy.
+          </p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 {% if pin_has_custom_db %}bg-emerald-100 text-emerald-900 border border-emerald-300{% else %}bg-amber-100 text-amber-900 border border-amber-300{% endif %}">
+          {% if pin_has_custom_db %}PIN Kustom Aktif{% else %}PIN Default Env{% endif %}
+        </span>
+      </div>
+
+      {% if pin_updated_at %}
+      <p class="text-[11px] text-espresso-muted bg-cream rounded-xl px-3 py-2 border border-espresso/10">
+        Terakhir diperbarui: <strong class="text-espresso">{{ pin_updated_at | datetime_wib }}</strong>
+      </p>
+      {% endif %}
+
+      <form
+        id="change-pin-form"
+        action="/admin/settings/pin"
+        method="post"
+        class="space-y-3.5"
+        @submit.prevent="requestConfirm($event.target, 'Yakin Ganti PIN Admin?', 'PIN login Admin akan langsung diganti dan PIN lama tidak berlaku lagi. Pastikan Anda mencatat PIN baru dengan aman.', 'Ya, Ganti PIN Sekarang')"
+      >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div>
+          <label for="current_pin" class="block text-xs font-bold text-espresso mb-1">PIN Saat Ini <span class="text-red-600">*</span></label>
+          <input
+            id="current_pin"
+            type="password"
+            name="current_pin"
+            inputmode="numeric"
+            required
+            minlength="4"
+            maxlength="16"
+            placeholder="Masukkan PIN yang sekarang digunakan"
+            class="w-full rounded-xl border border-espresso/20 bg-cream/40 px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon"
+          >
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="new_pin" class="block text-xs font-bold text-espresso mb-1">PIN Baru (4&ndash;16 karakter) <span class="text-red-600">*</span></label>
+            <input
+              id="new_pin"
+              type="password"
+              name="new_pin"
+              inputmode="numeric"
+              required
+              minlength="4"
+              maxlength="16"
+              placeholder="Contoh: 582940"
+              class="w-full rounded-xl border border-espresso/20 bg-cream/40 px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon"
+            >
+          </div>
+          <div>
+            <label for="confirm_pin" class="block text-xs font-bold text-espresso mb-1">Ulangi PIN Baru <span class="text-red-600">*</span></label>
+            <input
+              id="confirm_pin"
+              type="password"
+              name="confirm_pin"
+              inputmode="numeric"
+              required
+              minlength="4"
+              maxlength="16"
+              placeholder="Ketik ulang PIN baru"
+              class="w-full rounded-xl border border-espresso/20 bg-cream/40 px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon"
+            >
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-bold shadow-sm transition"
+        >
+          Simpan PIN Baru
+        </button>
+      </form>
+    </div>
+
+    <!-- Card 2: Storefront PO Announcement Banner & Operational Summary -->
+    <div class="space-y-6">
+      <div class="bg-white rounded-2xl p-6 border border-espresso/10 shadow-warm space-y-4">
+        <div>
+          <h3 class="font-display font-bold text-xl text-espresso">Teks Banner Info Pre-Order</h3>
+          <p class="text-xs text-espresso-muted mt-1">
+            Tampil di baris paling atas halaman utama toko (untuk pengumuman jadwal batch PO atau info libur dapur).
+          </p>
+        </div>
+
+        <form
+          action="/admin/settings/store"
+          method="post"
+          class="space-y-3"
+          @submit.prevent="requestConfirm($event.target, 'Perbarui Banner Toko?', 'Teks banner pengumuman di bagian atas halaman utama akan langsung berubah untuk semua pengunjung.', 'Ya, Simpan Banner')"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <textarea
+            name="po_banner_text"
+            rows="2"
+            required
+            minlength="5"
+            maxlength="220"
+            class="w-full rounded-xl border border-espresso/20 bg-cream/40 px-3.5 py-2.5 text-sm focus:outline-none focus:border-cinnamon"
+          >{{ po_banner_text }}</textarea>
+          <button
+            type="submit"
+            class="px-5 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-bold shadow-sm transition"
+          >
+            Simpan Perubahan Banner
+          </button>
+        </form>
+      </div>
+
+      <div class="bg-beige/80 rounded-2xl p-5 border border-espresso/10 space-y-2.5 text-xs">
+        <p class="font-bold uppercase tracking-wider text-cinnamon text-[11px]">Ringkasan Sistem &amp; Toko</p>
+        <p><span class="text-espresso-muted">Nama Brand:</span> <strong class="text-espresso">{{ settings.BRAND_NAME }}</strong></p>
+        <p><span class="text-espresso-muted">WhatsApp Admin:</span> <strong class="text-espresso">+{{ settings.ADMIN_WA_NUMBER }}</strong></p>
+        <p><span class="text-espresso-muted">Database:</span>
+          <strong class="{% if settings.IS_POSTGRES %}text-sage{% else %}text-amber-800{% endif %}">
+            {% if settings.IS_POSTGRES %}Neon PostgreSQL (Aktif){% else %}SQLite Lokal (Dev){% endif %}
+          </strong>
+        </p>
+        <div class="pt-1">
+          <p class="text-espresso-muted mb-1">Rekening Transfer:</p>
+          {% for line in bank_lines %}
+          <p class="font-semibold text-espresso">&bull; {{ line }}</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

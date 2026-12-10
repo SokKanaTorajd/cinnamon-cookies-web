@@ -7,8 +7,54 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Order, OrderItem, Product, utcnow_naive
+from app.models import (
+    PRODUCT_CATEGORIES,
+    Category,
+    Order,
+    OrderItem,
+    Product,
+    Promo,
+    Review,
+    utcnow_naive,
+)
 from app.schemas import today_wib
+from app.utils import upsert_customer
+
+STARTER_REVIEWS = [
+    {
+        "reviewer_name": "Ibu Ratna",
+        "reviewer_location": "Panji, Situbondo",
+        "product_name": "Nastar Klasik Wisjman",
+        "rating": 5,
+        "comment": (
+            "Nastar Wisjman-nya beneran lumer di mulut, selai nanasnya wangi banget dan nggak bikin eneg. "
+            "Tahun ini repeat order 4 hampers untuk keluarga!"
+        ),
+        "is_approved": True,
+    },
+    {
+        "reviewer_name": "Mbak Aulia",
+        "reviewer_location": "Mimbaan, Situbondo",
+        "product_name": "Kaasstengels Premium",
+        "rating": 5,
+        "comment": (
+            "Kaasstengels-nya ngeju pol dan renyah! Suka banget sama sistem DP 50% dan link tracking-nya, "
+            "jadi tenang tahu kue lagi dipanggang."
+        ),
+        "is_approved": True,
+    },
+    {
+        "reviewer_name": "Pak Hendrawan",
+        "reviewer_location": "Situbondo Kota",
+        "product_name": "Fudgy Brownies Panggang",
+        "rating": 5,
+        "comment": (
+            "Pesan Fudgy Brownies dan Choco Cherry Cake buat acara arisan kantor, semuanya langsung habis! "
+            "Packing rapi dan pengiriman tepat waktu."
+        ),
+        "is_approved": True,
+    },
+]
 
 STARTER_PRODUCTS = [
     {
@@ -99,11 +145,32 @@ STARTER_PRODUCTS = [
 
 
 def seed_initial_data(db: Session) -> None:
-    """Seed initial products and sample orders only when tables are empty."""
+    """Seed initial categories, products, sample orders, customers, and reviews idempotently."""
+    cat_count = db.execute(select(func.count(Category.id))).scalar_one()
+    if cat_count == 0:
+        for idx, cat_name in enumerate(PRODUCT_CATEGORIES, start=1):
+            db.add(Category(name=cat_name, sort_order=idx))
+        db.commit()
+
     product_count = db.execute(select(func.count(Product.id))).scalar_one()
     if product_count == 0:
         for item in STARTER_PRODUCTS:
             db.add(Product(**item))
+        db.commit()
+
+    # Ensure any category used by existing products exists in categories table
+    existing_cat_names = {
+        c.name for c in db.execute(select(Category)).scalars().all()
+    }
+    product_cat_names = {
+        p.category for p in db.execute(select(Product)).scalars().all() if p.category
+    }
+    missing_cats = [name for name in sorted(product_cat_names) if name not in existing_cat_names]
+    if missing_cats:
+        next_sort = len(existing_cat_names) + 1
+        for name in missing_cats:
+            db.add(Category(name=name, sort_order=next_sort))
+            next_sort += 1
         db.commit()
 
     order_count = db.execute(select(func.count(Order.id))).scalar_one()
@@ -208,4 +275,71 @@ def seed_initial_data(db: Session) -> None:
         ]
 
         db.add_all([order1, order2, order3, order4])
+        db.commit()
+
+    # Backfill Customer directory from any existing orders missing customer_id
+    unlinked_orders = (
+        db.execute(
+            select(Order)
+            .where(Order.customer_id.is_(None))
+            .order_by(Order.created_at.asc())
+        )
+        .scalars()
+        .all()
+    )
+    if unlinked_orders:
+        for o in unlinked_orders:
+            cust = upsert_customer(
+                db,
+                name=o.customer_name,
+                phone=o.customer_phone,
+                address=o.delivery_address,
+                source=o.channel or "Website",
+            )
+            o.customer_id = cust.id
+        db.commit()
+
+    review_count = db.execute(select(func.count(Review.id))).scalar_one()
+    if review_count == 0:
+        now = utcnow_naive()
+        for idx, rev in enumerate(STARTER_REVIEWS):
+            db.add(
+                Review(
+                    **rev,
+                    created_at=now - timedelta(days=10 - idx * 2),
+                    approved_at=now - timedelta(days=10 - idx * 2),
+                )
+            )
+        db.commit()
+
+    # Backfill subtotal_amount on any older orders
+    orders_missing_subtotal = (
+        db.execute(select(Order).where(Order.subtotal_amount == 0)).scalars().all()
+    )
+    if orders_missing_subtotal:
+        for o in orders_missing_subtotal:
+            o.subtotal_amount = o.total_amount + (o.discount_amount or 0)
+        db.commit()
+
+    promo_count = db.execute(select(func.count(Promo.id))).scalar_one()
+    if promo_count == 0:
+        today = today_wib()
+        db.add(
+            Promo(
+                code="CINNAMON10",
+                title="Diskon 10% Pelanggan Website",
+                description="Potongan 10% (maks. Rp 35.000) untuk minimal belanja Rp 150.000.",
+                discount_type="PERCENT",
+                discount_value=10,
+                min_order_amount=150000,
+                max_discount_amount=35000,
+                usage_limit=100,
+                used_count=0,
+                starts_at=today - timedelta(days=1),
+                ends_at=today + timedelta(days=90),
+                is_active=True,
+                show_in_storefront=True,
+                created_at=utcnow_naive(),
+            )
+        )
         db.commit()

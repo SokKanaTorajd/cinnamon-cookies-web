@@ -198,6 +198,16 @@
 
         <div class="bg-cream/80 rounded-2xl p-4 border border-espresso/10 space-y-2 text-sm">
           <p class="text-xs font-bold uppercase tracking-wider text-cinnamon">Rincian Pembayaran</p>
+          {% if order.discount_amount > 0 %}
+          <div class="flex justify-between">
+            <span class="text-espresso-muted">Subtotal</span>
+            <span class="font-semibold text-espresso">{{ (order.subtotal_amount or (order.total_amount + order.discount_amount)) | rupiah }}</span>
+          </div>
+          <div class="flex justify-between text-emerald-700">
+            <span>Diskon Promo {% if order.promo_code %}({{ order.promo_code }}){% endif %}</span>
+            <strong>-{{ order.discount_amount | rupiah }}</strong>
+          </div>
+          {% endif %}
           <div class="flex justify-between">
             <span class="text-espresso-muted">Total Pesanan</span>
             <strong class="text-espresso">{{ order.total_amount | rupiah }}</strong>

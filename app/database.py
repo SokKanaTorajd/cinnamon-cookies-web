@@ -63,7 +63,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def _ensure_cancellation_columns() -> None:
-    """Safely add cancellation columns if upgrading an existing database schema."""
+    """Safely add cancellation & CRM columns if upgrading an existing database schema."""
     inspector = inspect(migration_engine)
     if "orders" not in inspector.get_table_names():
         return
@@ -77,12 +77,20 @@ def _ensure_cancellation_columns() -> None:
         alter_statements.append("ALTER TABLE orders ADD COLUMN refunded_amount INTEGER DEFAULT 0 NOT NULL")
     if "cancelled_at" not in existing_cols:
         alter_statements.append("ALTER TABLE orders ADD COLUMN cancelled_at TIMESTAMP")
+    if "customer_id" not in existing_cols:
+        alter_statements.append("ALTER TABLE orders ADD COLUMN customer_id INTEGER")
+    if "subtotal_amount" not in existing_cols:
+        alter_statements.append("ALTER TABLE orders ADD COLUMN subtotal_amount INTEGER DEFAULT 0 NOT NULL")
+    if "promo_code" not in existing_cols:
+        alter_statements.append("ALTER TABLE orders ADD COLUMN promo_code VARCHAR(40)")
+    if "discount_amount" not in existing_cols:
+        alter_statements.append("ALTER TABLE orders ADD COLUMN discount_amount INTEGER DEFAULT 0 NOT NULL")
 
     if alter_statements:
         with migration_engine.begin() as conn:
             for stmt in alter_statements:
                 conn.execute(text(stmt))
-        logger.info("Applied schema upgrades for orders cancellation columns.")
+        logger.info("Applied schema upgrades for orders columns.")
 
 
 _initialized = False

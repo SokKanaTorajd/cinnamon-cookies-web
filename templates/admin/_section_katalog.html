@@ -1,0 +1,175 @@
+<!-- Categories Manager Card -->
+<section class="bg-white rounded-2xl p-5 sm:p-6 border border-espresso/10 shadow-warm space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wider text-cinnamon">Mini CMS &middot; Kategori Menu</p>
+      <h2 class="font-display font-bold text-2xl text-espresso">Kelola Kategori Produk</h2>
+    </div>
+
+    <form action="/admin/categories/create" method="post" class="flex items-center gap-2 w-full sm:w-auto">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input
+        type="text"
+        name="name"
+        required
+        minlength="2"
+        maxlength="60"
+        placeholder="Kategori baru (mis. Roti & Bolu)"
+        class="flex-1 sm:w-72 rounded-xl border border-espresso/20 bg-cream/60 px-3.5 py-2 text-sm focus:outline-none focus:border-cinnamon"
+      >
+      <button
+        type="submit"
+        class="px-4 py-2 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-xs sm:text-sm font-bold whitespace-nowrap transition"
+      >
+        + Tambah Kategori
+      </button>
+    </form>
+  </div>
+
+  <div class="flex flex-wrap gap-2.5 pt-2 border-t border-espresso/10">
+    {% for cc in category_cards %}
+    <div class="inline-flex items-center gap-2 bg-beige/90 border border-espresso/10 rounded-xl px-3.5 py-2 text-xs sm:text-sm">
+      <span class="font-bold text-espresso">{{ cc.category.name }}</span>
+      <span class="px-1.5 py-0.5 rounded-full bg-cream text-cinnamon text-[11px] font-bold">{{ cc.product_count }} produk</span>
+      <button
+        type="button"
+        @click='openRenameCategoryModal({{ {"id": cc.category.id, "name": cc.category.name} | tojson }})'
+        class="text-espresso-muted hover:text-cinnamon font-semibold text-xs px-1.5 py-0.5 rounded-lg hover:bg-cream transition"
+        title="Ubah nama kategori"
+      >
+        Ubah
+      </button>
+      {% if cc.product_count == 0 %}
+      <form
+        action="/admin/categories/{{ cc.category.id }}/delete"
+        method="post"
+        class="inline"
+        @submit.prevent="requestConfirm($event.target, 'Hapus Kategori?', 'Kategori ini akan dihapus secara permanen dari katalog.', 'Ya, Hapus Kategori')"
+      >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="text-white bg-red-600 hover:bg-red-700 font-bold text-xs px-2 py-0.5 rounded-lg transition" title="Hapus kategori">&times;</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<!-- Products Manager (9 products per page, 3x3 grid) -->
+<section class="space-y-4">
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wider text-cinnamon">Mini CMS &middot; Etalase Toko</p>
+      <h2 class="font-display font-bold text-2xl text-espresso">Daftar Produk ({{ pagination.total_items if pagination else products | length }})</h2>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <form action="/admin" method="get" class="flex items-center gap-2">
+        <input type="hidden" name="section" value="katalog">
+        <input
+          type="search"
+          name="q"
+          value="{{ search_query }}"
+          placeholder="Cari nama / kategori..."
+          class="w-48 sm:w-56 rounded-xl border border-espresso/15 bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-cinnamon"
+        >
+        <button type="submit" class="px-3.5 py-2 rounded-xl bg-espresso text-cream text-xs font-bold hover:bg-cinnamon transition">
+          Cari
+        </button>
+      </form>
+
+      <button
+        id="open-new-product-btn"
+        type="button"
+        @click="openCreateProductModal()"
+        class="inline-flex items-center justify-center gap-2 bg-cinnamon hover:bg-cinnamon-dark text-cream px-5 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-warm transition"
+      >
+        <span>+ Tambah Produk Baru</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Pagination (9 per page) -->
+  {% include "admin/_pagination.html" %}
+
+  {% if not products %}
+  <div class="bg-white rounded-2xl p-10 border border-espresso/10 text-center space-y-2">
+    <p class="font-display font-bold text-xl text-espresso">Produk tidak ditemukan</p>
+    <p class="text-sm text-espresso-muted">Tambahkan produk baru atau ubah kata kunci pencarian Anda.</p>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+    {% for p in products %}
+    <article class="bg-white rounded-2xl overflow-hidden border border-espresso/10 shadow-warm flex flex-col {% if not p.is_available %}opacity-80{% endif %}">
+      <div class="relative aspect-[4/3] bg-beige overflow-hidden">
+        <img src="{{ p.image_url }}" alt="{{ p.name }}" class="w-full h-full object-cover" loading="lazy">
+        <span class="absolute top-3 left-3 bg-cream/95 text-espresso text-xs font-bold px-3 py-1 rounded-full border border-espresso/10">
+          {{ p.category }}
+        </span>
+        {% if p.is_available %}
+        <span class="absolute top-3 right-3 bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-full">
+          Tersedia
+        </span>
+        {% else %}
+        <span class="absolute top-3 right-3 bg-stone-200 text-stone-700 border border-stone-300 text-[11px] font-bold px-2.5 py-1 rounded-full">
+          Disembunyikan
+        </span>
+        {% endif %}
+      </div>
+
+      <div class="p-4 flex-1 flex flex-col">
+        <h3 class="font-display font-bold text-lg text-espresso leading-snug">{{ p.name }}</h3>
+        <p class="text-xs font-semibold text-cinnamon mt-0.5">{{ p.weight_info }} &middot; <strong class="text-espresso">{{ p.price | rupiah }}</strong></p>
+        <p class="text-xs text-espresso-muted mt-2 leading-relaxed flex-1">{{ p.description }}</p>
+
+        <div class="mt-4 pt-3 border-t border-espresso/10 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            @click='openEditProductModal({{ {"id": p.id, "name": p.name, "category": p.category, "weight_info": p.weight_info, "price": p.price, "description": p.description, "image_url": p.image_url, "is_available": p.is_available} | tojson }})'
+            class="px-3 py-1.5 rounded-lg bg-beige hover:bg-caramel/30 text-espresso text-xs font-bold border border-espresso/10 transition"
+          >
+            Edit &amp; Foto
+          </button>
+
+          {% if p.is_available %}
+          <form
+            action="/admin/products/{{ p.id }}/toggle"
+            method="post"
+            class="inline"
+            @submit.prevent="requestConfirm($event.target, 'Nonaktifkan Produk?', 'Produk ini akan langsung disembunyikan dari etalase pembeli sampai diaktifkan lagi.', 'Ya, Nonaktifkan')"
+          >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition">
+              Nonaktifkan
+            </button>
+          </form>
+          {% else %}
+          <form action="/admin/products/{{ p.id }}/toggle" method="post" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-sage hover:bg-emerald-700 text-white text-xs font-bold transition">
+              Tampilkan
+            </button>
+          </form>
+          {% endif %}
+
+          <form
+            action="/admin/products/{{ p.id }}/delete"
+            method="post"
+            class="inline ml-auto"
+            @submit.prevent="requestConfirm($event.target, 'Hapus Produk Permanen?', 'Produk akan dihapus permanen dari katalog dan tidak bisa dikembalikan (riwayat pesanan lama tetap aman).', 'Ya, Hapus Produk')"
+          >
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold transition">
+              Hapus
+            </button>
+          </form>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <!-- Bottom Pagination (9 per page) -->
+  {% include "admin/_pagination.html" %}
+</section>

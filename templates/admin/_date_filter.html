@@ -1,0 +1,78 @@
+<form
+  action="/admin"
+  method="get"
+  x-data="{ selectedPeriod: '{{ date_filter.period }}' }"
+  class="bg-white rounded-2xl p-3.5 sm:p-4 border border-espresso/10 shadow-warm flex flex-wrap items-center gap-2.5 text-xs"
+>
+  {% if active_section != 'pesanan' %}
+  <input type="hidden" name="section" value="{{ active_section }}">
+  {% endif %}
+  {% if active_section == 'pesanan' and active_tab != 'semua' %}
+  <input type="hidden" name="tab" value="{{ active_tab }}">
+  {% endif %}
+  {% if active_section == 'ulasan' and active_review_filter != 'pending' %}
+  <input type="hidden" name="review_filter" value="{{ active_review_filter }}">
+  {% endif %}
+  {% if search_query %}
+  <input type="hidden" name="q" value="{{ search_query }}">
+  {% endif %}
+
+  <div class="inline-flex items-center gap-1.5 font-bold text-cinnamon uppercase tracking-wider text-[11px] mr-1">
+    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+    </svg>
+    <span>Periode Data:</span>
+  </div>
+
+  <select
+    id="period-select"
+    name="period"
+    x-model="selectedPeriod"
+    @change="if ($event.target.value !== 'custom') { $nextTick(() => $el.form.submit()); }"
+    class="rounded-xl border border-espresso/20 bg-cream/70 px-3 py-2 text-xs font-bold text-espresso focus:outline-none focus:border-cinnamon"
+    aria-label="Filter periode tanggal"
+  >
+    {% for key, label in period_options %}
+    <option value="{{ key }}" {% if date_filter.period == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+
+  <div
+    x-show="selectedPeriod === 'custom'"
+    x-cloak
+    class="flex flex-wrap items-center gap-2"
+  >
+    <input
+      id="date-from-input"
+      type="date"
+      name="date_from"
+      value="{{ date_filter.date_from_iso or today_iso }}"
+      :disabled="selectedPeriod !== 'custom'"
+      required
+      class="rounded-xl border border-espresso/20 bg-white px-2.5 py-1.5 text-xs font-semibold text-espresso"
+      aria-label="Tanggal mulai"
+    >
+    <span class="text-espresso-muted font-semibold">s.d.</span>
+    <input
+      id="date-to-input"
+      type="date"
+      name="date_to"
+      value="{{ date_filter.date_to_iso or today_iso }}"
+      :disabled="selectedPeriod !== 'custom'"
+      required
+      class="rounded-xl border border-espresso/20 bg-white px-2.5 py-1.5 text-xs font-semibold text-espresso"
+      aria-label="Tanggal selesai"
+    >
+    <button
+      id="apply-custom-date-btn"
+      type="submit"
+      class="px-3.5 py-2 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-bold text-xs transition"
+    >
+      Terapkan
+    </button>
+  </div>
+
+  <span class="ml-auto text-[11px] text-espresso-muted hidden md:inline">
+    Menampilkan: <strong class="text-espresso">{{ date_filter.label }}</strong>
+  </span>
+</form>

@@ -1,0 +1,349 @@
+<!-- Period / Date Range Filter (Default: 30 Hari Terakhir) -->
+{% include "admin/_date_filter.html" %}
+
+<!-- Top 6 KPI Cards -->
+<section class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4" aria-label="Ringkasan Keuangan dan Produksi">
+  <div class="bg-white rounded-2xl p-4 sm:p-5 border border-espresso/10 shadow-warm">
+    <p class="text-xs font-semibold text-espresso-muted">Uang Masuk Riil (Net Cash)</p>
+    <p class="font-display font-bold text-xl sm:text-2xl text-sage mt-1.5" id="kpi-net-cash">{{ kpis.net_cash | rupiah }}</p>
+    <p class="text-[11px] text-espresso-muted mt-1">Total masuk dikurangi refund</p>
+  </div>
+
+  <div class="bg-white rounded-2xl p-4 sm:p-5 border border-espresso/10 shadow-warm">
+    <p class="text-xs font-semibold text-espresso-muted">Sisa Piutang (Belum Lunas)</p>
+    <p class="font-display font-bold text-xl sm:text-2xl text-sky-800 mt-1.5" id="kpi-receivables">{{ kpis.receivables | rupiah }}</p>
+    <p class="text-[11px] text-espresso-muted mt-1">Order aktif (di luar batal)</p>
+  </div>
+
+  <div class="bg-white rounded-2xl p-4 sm:p-5 border border-espresso/10 shadow-warm">
+    <p class="text-xs font-semibold text-espresso-muted">Menunggu Verifikasi Transfer</p>
+    <p class="font-display font-bold text-xl sm:text-2xl text-amber-700 mt-1.5" id="kpi-awaiting">{{ kpis.awaiting_verification }} <span class="text-sm font-sans font-semibold">order</span></p>
+    <p class="text-[11px] text-espresso-muted mt-1">Cek bukti transfer di WA</p>
+  </div>
+
+  <div class="bg-white rounded-2xl p-4 sm:p-5 border border-espresso/10 shadow-warm">
+    <p class="text-xs font-semibold text-espresso-muted">Antrean Produksi Aktif</p>
+    <p class="font-display font-bold text-xl sm:text-2xl text-cinnamon mt-1.5" id="kpi-production">{{ kpis.active_production }} <span class="text-sm font-sans font-semibold">order</span></p>
+    <p class="text-[11px] text-espresso-muted mt-1">Antrean &amp; sedang baking</p>
+  </div>
+
+  <div class="bg-white rounded-2xl p-4 sm:p-5 border border-espresso/10 shadow-warm">
+    <p class="text-xs font-semibold text-espresso-muted">Siap Packing &amp; Kirim</p>
+    <p class="font-display font-bold text-xl sm:text-2xl text-indigo-700 mt-1.5" id="kpi-packing">{{ kpis.packing_ready }} <span class="text-sm font-sans font-semibold">order</span></p>
+    <p class="text-[11px] text-espresso-muted mt-1">Tahap Packing QC &amp; Siap Kirim</p>
+  </div>
+
+  <div class="bg-white rounded-2xl p-4 sm:p-5 border border-espresso/10 shadow-warm">
+    <p class="text-xs font-semibold text-espresso-muted">Pesanan Selesai</p>
+    <p class="font-display font-bold text-xl sm:text-2xl text-emerald-700 mt-1.5" id="kpi-completed">{{ kpis.completed }} <span class="text-sm font-sans font-semibold">order</span></p>
+    <p class="text-[11px] text-espresso-muted mt-1">Sudah diterima pelanggan</p>
+  </div>
+</section>
+
+<!-- Channel Breakdown Strip -->
+<section class="bg-beige/90 rounded-2xl px-4 py-3 border border-espresso/10 flex flex-wrap items-center justify-between gap-3">
+  <span class="text-xs font-bold uppercase tracking-wider text-cinnamon">Sumber Order (Channel):</span>
+  <div class="flex flex-wrap items-center gap-2 text-xs">
+    {% for ch, count in channel_counts.items() %}
+    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cream border border-espresso/10 font-semibold text-espresso">
+      <span>{{ ch }}</span>
+      <span class="px-1.5 py-0.5 rounded-full bg-cinnamon/15 text-cinnamon font-bold">{{ count }}</span>
+    </span>
+    {% endfor %}
+  </div>
+</section>
+
+<!-- Filter Tabs & Search Bar -->
+<section class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+  <nav class="flex flex-wrap items-center gap-2" aria-label="Filter status pesanan">
+    {% set period_q = ('&period=' ~ date_filter.period) if date_filter.period != '30d' else '' %}
+    {% set custom_q = ('&date_from=' ~ date_filter.date_from_iso ~ '&date_to=' ~ date_filter.date_to_iso) if date_filter.period == 'custom' else '' %}
+    {% set search_part = ('&q=' ~ search_query) if search_query else '' %}
+    {% set tabs = [
+      ('menunggu_bayar', 'Menunggu Bayar', tab_counts.menunggu_bayar),
+      ('antrean_baking', 'Antrean Baking', tab_counts.antrean_baking),
+      ('packing_siap', 'Packing & Siap Kirim', tab_counts.packing_siap),
+      ('selesai', 'Selesai', tab_counts.selesai),
+      ('dibatalkan', 'Dibatalkan', tab_counts.dibatalkan),
+      ('semua', 'Semua', tab_counts.semua),
+    ] %}
+    {% for key, label, count in tabs %}
+    <a
+      href="/admin?tab={{ key }}{{ period_q }}{{ custom_q }}{{ search_part }}"
+      class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition border
+        {% if active_tab == key %}
+          bg-cinnamon text-cream border-cinnamon shadow-sm
+        {% else %}
+          bg-white text-espresso border-espresso/10 hover:bg-beige
+        {% endif %}"
+    >
+      <span>{{ label }}</span>
+      <span class="px-1.5 py-0.5 rounded-full text-[11px] {% if active_tab == key %}bg-cream/20 text-cream{% else %}bg-beige text-espresso{% endif %}">{{ count }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+
+  <form action="/admin" method="get" class="flex items-center gap-2 w-full lg:w-72">
+    <input type="hidden" name="tab" value="{{ active_tab }}">
+    {% if date_filter.period != '30d' %}<input type="hidden" name="period" value="{{ date_filter.period }}">{% endif %}
+    {% if date_filter.period == 'custom' %}
+    <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+    <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+    {% endif %}
+    <input
+      type="search"
+      name="q"
+      value="{{ search_query }}"
+      placeholder="Cari kode / nama / WA / promo..."
+      class="flex-1 rounded-xl border border-espresso/15 bg-white px-3.5 py-2 text-sm focus:outline-none focus:border-cinnamon"
+    >
+    <button type="submit" class="px-3.5 py-2 rounded-xl bg-espresso text-cream text-xs font-bold hover:bg-cinnamon transition">
+      Cari
+    </button>
+  </form>
+</section>
+
+<!-- Top Pagination -->
+{% include "admin/_pagination.html" %}
+
+<!-- Orders List -->
+<section class="space-y-4">
+  {% if not order_cards %}
+  <div class="bg-white rounded-2xl p-10 border border-espresso/10 text-center space-y-2">
+    <p class="font-display font-bold text-xl text-espresso">Belum ada pesanan di periode &amp; tab ini</p>
+    <p class="text-sm text-espresso-muted">Coba ubah filter periode tanggal, atau catat pesanan baru dengan tombol &ldquo;+ Tambah Order&rdquo;.</p>
+  </div>
+  {% endif %}
+
+  {% for card in order_cards %}
+  {% set o = card.order %}
+  <article class="bg-white rounded-2xl p-5 border shadow-warm space-y-4 {% if o.production_status == 'DIBATALKAN' %}border-red-200 bg-red-50/20{% elif card.highlight_pelunasan %}border-sky-300 ring-2 ring-sky-200/70{% else %}border-espresso/10{% endif %}">
+
+    <!-- Card Top Row -->
+    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b border-espresso/10">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <a href="/order/{{ o.order_code }}" target="_blank" class="font-display font-bold text-xl text-espresso hover:text-cinnamon underline-offset-2 hover:underline">
+            {{ o.order_code }}
+          </a>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-beige text-espresso border border-espresso/10">
+            {{ o.channel }}
+          </span>
+          {% if o.promo_code %}
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+            Promo: {{ o.promo_code }}
+          </span>
+          {% endif %}
+          {% if card.over_24h %}
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-800 border border-red-300" title="Belum dibayar lebih dari 24 jam">
+            &gt; 24 Jam
+          </span>
+          {% endif %}
+        </div>
+        <p class="text-sm font-bold text-espresso">
+          {{ o.customer_name }} &middot; <span class="font-normal text-espresso-muted">{{ o.customer_phone }}</span>
+        </p>
+        <p class="text-xs text-espresso-muted">
+          Ambil/Kirim: <strong class="text-espresso">{{ o.delivery_date | tanggal_id(true) }}</strong> &middot; {{ o.delivery_method }}
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border {{ card.pay_meta.badge }}">
+          <span class="w-2 h-2 rounded-full {{ card.pay_meta.dot }}"></span>
+          {{ card.pay_meta.label }}
+        </span>
+        <span class="px-3 py-1 rounded-full text-xs font-bold border {{ card.prod_meta.badge }}">
+          {{ card.prod_meta.label }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Middle Grid: Items + Address + Money -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 text-sm">
+      <div class="lg:col-span-5 space-y-1.5">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-espresso-muted">Item Pesanan</p>
+        <ul class="space-y-1">
+          {% for it in o.items %}
+          <li class="flex justify-between gap-2 text-xs sm:text-sm">
+            <span class="text-espresso"><strong>{{ it.quantity }}x</strong> {{ it.product_name }}</span>
+            <span class="text-espresso-muted shrink-0">{{ it.subtotal | rupiah }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% if o.notes %}
+        <p class="text-xs bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5 text-amber-950 mt-2">
+          <strong>Catatan:</strong> {{ o.notes }}
+        </p>
+        {% endif %}
+      </div>
+
+      <div class="lg:col-span-4 space-y-1">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-espresso-muted">Alamat / Pengiriman</p>
+        <p class="text-xs sm:text-sm text-espresso leading-relaxed">{{ o.delivery_address }}</p>
+        <p class="text-[11px] text-espresso-muted">Order masuk: {{ o.created_at | datetime_wib }}</p>
+      </div>
+
+      <div class="lg:col-span-3 bg-cream/80 rounded-xl p-3 border border-espresso/10 space-y-1 text-xs">
+        {% if o.discount_amount > 0 %}
+        <div class="flex justify-between">
+          <span class="text-espresso-muted">Subtotal</span>
+          <span class="text-espresso">{{ (o.subtotal_amount or (o.total_amount + o.discount_amount)) | rupiah }}</span>
+        </div>
+        <div class="flex justify-between text-emerald-700">
+          <span>Diskon ({{ o.promo_code or 'Promo' }})</span>
+          <strong>-{{ o.discount_amount | rupiah }}</strong>
+        </div>
+        {% endif %}
+        <div class="flex justify-between">
+          <span class="text-espresso-muted">Total ({% if o.payment_option == 'DP_50' %}DP 50%{% else %}Full{% endif %})</span>
+          <strong class="text-espresso">{{ o.total_amount | rupiah }}</strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-espresso-muted">Sudah Masuk</span>
+          <strong class="text-sage">{{ o.paid_amount | rupiah }}</strong>
+        </div>
+        {% if o.refunded_amount > 0 %}
+        <div class="flex justify-between">
+          <span class="text-espresso-muted">Di-Refund</span>
+          <strong class="text-rose-700">-{{ o.refunded_amount | rupiah }}</strong>
+        </div>
+        {% endif %}
+        <div class="flex justify-between pt-1.5 border-t border-espresso/10 text-sm">
+          <span class="font-bold text-espresso">Sisa</span>
+          <strong class="text-cinnamon">{{ o.remaining_amount | rupiah }}</strong>
+        </div>
+      </div>
+    </div>
+
+    {% if o.production_status == 'DIBATALKAN' %}
+    <div class="rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <p><strong>Alasan Batal:</strong> {{ o.cancel_reason or '-' }}</p>
+        <p>
+          <strong>Status Dana:</strong>
+          {% if o.payment_status == 'REFUNDED' %}
+            Refund ke pembeli sebesar {{ o.refunded_amount | rupiah }}
+          {% elif o.payment_status == 'DP_HANGUS' %}
+            DP Hangus / Non-Refundable (Uang masuk tetap {{ o.paid_amount | rupiah }})
+          {% else %}
+            Belum ada pembayaran masuk
+          {% endif %}
+        </p>
+      </div>
+      <a
+        href="{{ card.wa_cancel_url }}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 text-white font-bold text-xs shrink-0 transition"
+      >
+        Kirim Info Pembatalan via WA
+      </a>
+    </div>
+
+    {% else %}
+    <div class="pt-3 border-t border-espresso/10 flex flex-wrap items-center gap-2">
+      {% if o.payment_status == 'MENUNGGU_BAYAR' %}
+        <form action="/admin/orders/{{ o.order_code }}/confirm-payment" method="post" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="confirm_type" value="DP_50">
+          <input type="hidden" name="return_tab" value="{{ active_tab }}">
+          <input type="hidden" name="period" value="{{ date_filter.period }}">
+          <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+          <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+          <button
+            type="submit"
+            class="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs sm:text-sm shadow-xs transition"
+          >
+            Konfirmasi DP 50% ({{ card.dp_half | rupiah }})
+          </button>
+        </form>
+
+        <form action="/admin/orders/{{ o.order_code }}/confirm-payment" method="post" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="confirm_type" value="FULL">
+          <input type="hidden" name="return_tab" value="{{ active_tab }}">
+          <input type="hidden" name="period" value="{{ date_filter.period }}">
+          <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+          <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+          <button
+            type="submit"
+            class="px-4 py-2.5 rounded-xl bg-sage hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition"
+          >
+            Konfirmasi Lunas ({{ o.total_amount | rupiah }})
+          </button>
+        </form>
+      {% else %}
+        {% if card.next_stage %}
+        <form action="/admin/orders/{{ o.order_code }}/update-stage" method="post" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="next_status" value="{{ card.next_stage.next }}">
+          <input type="hidden" name="return_tab" value="{{ active_tab }}">
+          <input type="hidden" name="period" value="{{ date_filter.period }}">
+          <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+          <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+          <button
+            type="submit"
+            class="px-4 py-2.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream font-bold text-xs sm:text-sm shadow-xs transition"
+          >
+            {{ card.next_stage.button }} &rarr;
+          </button>
+        </form>
+        {% endif %}
+
+        {% if o.payment_status == 'DP_TERKONFIRMASI' %}
+        <a
+          href="{{ card.wa_pelunasan_url }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition inline-flex items-center gap-1.5
+            {% if card.highlight_pelunasan %}
+              bg-amber-500 hover:bg-amber-600 text-white ring-2 ring-amber-300 shadow-sm
+            {% else %}
+              bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300
+            {% endif %}"
+        >
+          Tagih Pelunasan via WA ({{ o.remaining_amount | rupiah }})
+        </a>
+
+        <form action="/admin/orders/{{ o.order_code }}/mark-paid" method="post" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="return_tab" value="{{ active_tab }}">
+          <input type="hidden" name="period" value="{{ date_filter.period }}">
+          <input type="hidden" name="date_from" value="{{ date_filter.date_from_iso }}">
+          <input type="hidden" name="date_to" value="{{ date_filter.date_to_iso }}">
+          <button
+            type="submit"
+            class="px-4 py-2.5 rounded-xl bg-sage hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition"
+          >
+            Tandai Lunas
+          </button>
+        </form>
+        {% endif %}
+      {% endif %}
+
+      <a
+        href="{{ card.wa_update_url }}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="px-3.5 py-2.5 rounded-xl bg-beige hover:bg-caramel/30 text-espresso font-semibold text-xs sm:text-sm border border-espresso/15 transition"
+      >
+        Kirim Update via WA
+      </a>
+
+      <button
+        type="button"
+        @click='openCancelModal({{ {"order_code": o.order_code, "customer_name": o.customer_name, "paid_amount": o.paid_amount, "over_24h": card.over_24h} | tojson }})'
+        class="ml-auto px-3.5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-xs transition"
+      >
+        Batalkan Pesanan
+      </button>
+    </div>
+    {% endif %}
+
+  </article>
+  {% endfor %}
+</section>
+
+<!-- Bottom Pagination -->
+{% include "admin/_pagination.html" %}

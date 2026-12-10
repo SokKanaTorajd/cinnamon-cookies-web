@@ -1,27 +1,14 @@
-"""Pydantic validation schemas for Cinnamon Cookies & Pastry."""
+"""Order checkout Pydantic validation schemas (strict server-side price integrity)."""
 
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-WIB_TZ = timezone(timedelta(hours=7))
-
-PHONE_REGEX = re.compile(r"^(?:\+?62|0)[0-9]{8,14}$")
-
-
-def today_wib() -> date:
-    """Return today's date in Western Indonesian Time (UTC+7)."""
-    return datetime.now(WIB_TZ).date()
-
-
-def clean_phone_number(raw: str) -> str:
-    """Strip whitespace, dashes, dots, and parentheses from a phone string."""
-    cleaned = re.sub(r"[\s\-\.\(\)]+", "", raw.strip())
-    return cleaned
+from app.schemas.common import PHONE_REGEX, clean_phone_number, today_wib
 
 
 class OrderItemInput(BaseModel):
@@ -49,6 +36,7 @@ class GuestOrderCreate(BaseModel):
     delivery_address: str = Field(default="", max_length=500)
     notes: Optional[str] = Field(default=None, max_length=500)
     payment_option: Literal["DP_50", "FULL"]
+    promo_code: Optional[str] = Field(default=None, max_length=40)
     items: List[OrderItemInput] = Field(..., min_length=1, max_length=30)
     # Anti-spam honeypot field (must remain empty for legitimate users)
     website_url: Optional[str] = Field(default="", max_length=200)
@@ -80,6 +68,14 @@ class GuestOrderCreate(BaseModel):
         if value > today + timedelta(days=365):
             raise ValueError("Tanggal ambil/kirim maksimal 1 tahun ke depan.")
         return value
+
+    @field_validator("promo_code")
+    @classmethod
+    def clean_promo_code(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = re.sub(r"\s+", "", value.strip().upper())
+        return cleaned if cleaned else None
 
     @field_validator("notes")
     @classmethod

@@ -1,0 +1,145 @@
+<!-- Period / Date Range Filter (Default: 30 Hari Terakhir) -->
+{% include "admin/_date_filter.html" %}
+
+<section class="space-y-4">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <p class="text-[11px] font-bold uppercase tracking-wider text-cinnamon">Moderasi Testimoni Website</p>
+      <h2 class="font-display font-bold text-2xl text-espresso">Kelola Ulasan Pelanggan</h2>
+      <p class="text-xs text-espresso-muted mt-0.5">
+        Ulasan baru dari pengunjung website masuk ke <strong>Menunggu Persetujuan</strong> dulu dan baru tampil di halaman utama setelah Anda klik <strong>Setujui</strong>.
+      </p>
+    </div>
+
+    <button
+      id="open-new-review-btn"
+      type="button"
+      @click="openCreateReviewModal()"
+      class="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-cinnamon hover:bg-cinnamon-dark text-cream text-xs sm:text-sm font-bold shadow-warm transition shrink-0"
+    >
+      + Tambah Ulasan Manual
+    </button>
+  </div>
+
+  <!-- Review Filter Sub-tabs -->
+  <nav class="flex flex-wrap items-center gap-2" aria-label="Filter status ulasan">
+    {% set period_q = ('&period=' ~ date_filter.period) if date_filter.period != '30d' else '' %}
+    {% set custom_q = ('&date_from=' ~ date_filter.date_from_iso ~ '&date_to=' ~ date_filter.date_to_iso) if date_filter.period == 'custom' else '' %}
+    {% set rtabs = [
+      ('pending', 'Menunggu Persetujuan', review_counts.pending),
+      ('approved', 'Tayang di Web', review_counts.approved),
+      ('semua', 'Semua Ulasan', review_counts.semua),
+    ] %}
+    {% for key, label, count in rtabs %}
+    <a
+      href="/admin?section=ulasan&review_filter={{ key }}{{ period_q }}{{ custom_q }}"
+      class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition
+        {% if active_review_filter == key %}
+          bg-cinnamon text-cream border-cinnamon shadow-sm
+        {% else %}
+          bg-white text-espresso border-espresso/10 hover:bg-beige
+        {% endif %}"
+    >
+      <span>{{ label }}</span>
+      <span class="px-1.5 py-0.5 rounded-full text-[11px]
+        {% if active_review_filter == key %}bg-cream/20 text-cream
+        {% elif key == 'pending' and count > 0 %}bg-amber-200 text-amber-950
+        {% else %}bg-beige text-espresso{% endif %}">{{ count }}</span>
+    </a>
+    {% endfor %}
+  </nav>
+
+  <!-- Top Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+
+  {% if not reviews %}
+  <div class="bg-white rounded-2xl p-10 border border-espresso/10 text-center space-y-2">
+    <p class="font-display font-bold text-xl text-espresso">
+      {% if active_review_filter == 'pending' %}Tidak ada ulasan menunggu persetujuan{% else %}Belum ada ulasan di periode &amp; filter ini{% endif %}
+    </p>
+    <p class="text-sm text-espresso-muted">Ulasan baru dari pengunjung website atau yang Anda input manual akan muncul di sini.</p>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% for rev in reviews %}
+    <article class="bg-white rounded-2xl p-5 border shadow-warm flex flex-col justify-between gap-4 {% if not rev.is_approved %}border-amber-300 bg-amber-50/20{% else %}border-espresso/10{% endif %}">
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="text-caramel text-base leading-none">
+              {% for _ in range(rev.rating) %}&#9733;{% endfor %}{% for _ in range(5 - rev.rating) %}<span class="text-espresso/20">&#9733;</span>{% endfor %}
+            </div>
+            {% if rev.product_name %}
+            <span class="px-2.5 py-0.5 rounded-full bg-beige text-cinnamon text-[11px] font-bold border border-espresso/10">
+              {{ rev.product_name }}
+            </span>
+            {% endif %}
+          </div>
+
+          {% if rev.is_approved %}
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
+            Tayang di Web
+          </span>
+          {% else %}
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+            Menunggu Persetujuan
+          </span>
+          {% endif %}
+        </div>
+
+        <blockquote class="text-sm text-espresso leading-relaxed">
+          &ldquo;{{ rev.comment }}&rdquo;
+        </blockquote>
+
+        <div class="text-xs text-espresso-muted">
+          <strong class="text-espresso">{{ rev.reviewer_name }}</strong>
+          {% if rev.reviewer_location %} &middot; {{ rev.reviewer_location }}{% endif %}
+          &middot; Dikirim {{ rev.created_at | datetime_wib }}
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-espresso/10 flex flex-wrap items-center gap-2">
+        {% if not rev.is_approved %}
+        <form action="/admin/reviews/{{ rev.id }}/approve" method="post" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="return_filter" value="{{ active_review_filter }}">
+          <button type="submit" class="px-4 py-2 rounded-xl bg-sage hover:bg-emerald-700 text-white text-xs font-bold transition">
+            Setujui &amp; Tampilkan di Web
+          </button>
+        </form>
+        {% else %}
+        <form
+          action="/admin/reviews/{{ rev.id }}/unapprove"
+          method="post"
+          class="inline"
+          @submit.prevent="requestConfirm($event.target, 'Sembunyikan Ulasan?', 'Ulasan ini akan langsung ditarik dari halaman utama website.', 'Ya, Sembunyikan')"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="return_filter" value="{{ active_review_filter }}">
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition">
+            Sembunyikan
+          </button>
+        </form>
+        {% endif %}
+
+        <form
+          action="/admin/reviews/{{ rev.id }}/delete"
+          method="post"
+          class="inline ml-auto"
+          @submit.prevent="requestConfirm($event.target, 'Hapus Ulasan Permanen?', 'Ulasan ini akan dihapus permanen dari database dan tidak dapat dikembalikan (undo).', 'Ya, Hapus Ulasan')"
+        >
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="return_filter" value="{{ active_review_filter }}">
+          <button type="submit" class="px-3 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold transition">
+            Hapus
+          </button>
+        </form>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <!-- Bottom Pagination (10 per page) -->
+  {% include "admin/_pagination.html" %}
+</section>
